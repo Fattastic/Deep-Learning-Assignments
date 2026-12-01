@@ -1,0 +1,6 @@
+torch
+numpy
+wget
+tqdm
+matplotlib
+pytest
