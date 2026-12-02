@@ -33,7 +33,7 @@ def main():
     rows = []
     for name in a.datasets:
         loader = {'imdb': load_imdb, 'synth': load_imdb_synth, 'xor': load_xor}[name]
-        (xt, yt), (xv, yv), (i2w, w2i), nc = loader(final=False)
+        (xt, yt), (xv, yv), (i2w, w2i), nc = (loader(final=False) if name == 'imdb' else loader())
         for mode in ('mean', 'max', 'select'):
             random.seed(a.seed)
             torch.manual_seed(a.seed)
@@ -61,3 +61,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

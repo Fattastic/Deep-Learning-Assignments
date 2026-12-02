@@ -1,0 +1,146 @@
+[
+  {
+    "dataset": "imdb",
+    "pool": "mean",
+    "history": [
+      0.8566,
+      0.8906,
+      0.8946,
+      0.8918,
+      0.8934
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "imdb",
+    "pool": "max",
+    "history": [
+      0.6758,
+      0.8164,
+      0.8466,
+      0.8634,
+      0.8684
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "imdb",
+    "pool": "select",
+    "history": [
+      0.5254,
+      0.5428,
+      0.5432,
+      0.545,
+      0.543
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "synth",
+    "pool": "mean",
+    "history": [
+      0.50052,
+      0.5038,
+      0.46468,
+      0.52064,
+      0.43064
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "synth",
+    "pool": "max",
+    "history": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "synth",
+    "pool": "select",
+    "history": [
+      0.50092,
+      0.50092,
+      0.49908,
+      0.49908,
+      0.50092
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "xor",
+    "pool": "mean",
+    "history": [
+      0.50008,
+      0.7498,
+      0.7498,
+      0.2502,
+      0.7498
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "xor",
+    "pool": "max",
+    "history": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  },
+  {
+    "dataset": "xor",
+    "pool": "select",
+    "history": [
+      0.49928,
+      0.50072,
+      0.50072,
+      0.49928,
+      0.50072
+    ],
+    "seed": 42,
+    "lr": 0.003,
+    "batch": 128,
+    "embedding": 300,
+    "optimizer": "Adam"
+  }
+]
