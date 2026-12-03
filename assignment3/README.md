@@ -11,8 +11,8 @@ Download the lecturer's original dataset script from https://gist.github.com/pbl
 | Component | Questions | Responsibility |
 |---|---|---|
 | datasets/batching.py, models/baseline.py, models/attention.py (simple attention), experiments/train_baseline.py | 1–4 | Ahmed |
-| models/attention.py (full attention), models/transformer.py, experiments/attention and transformer comparisons | 5–9 | Member 2 |
-| models/autoregressive.py, autoregressive data slicing, experiments/language modeling | 10–14 | Member 3 |
+| models/attention.py (full attention), models/transformer.py, experiments/attention and transformer comparisons | 5–9 | Eryn |
+| models/autoregressive.py, autoregressive data slicing, experiments/language modeling | 10–14 | Isabela |
 
 Shared interfaces: token IDs are long tensors (B,T), embeddings and attention outputs (B,T,E), classification logits (B,C), language-model logits (B,T,V). Pass explicit padding masks for classification; causal masks must prevent access to future tokens. Return raw logits for cross entropy. Use embedding size 300 and six heads where appropriate.
 
