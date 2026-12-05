@@ -1,0 +1,19 @@
+[
+  {
+    "dataset": "synth",
+    "pool": [
+      "select"
+    ],
+    "history": [
+      0.68692,
+      0.56216,
+      0.9852
+    ],
+    "seed": 3,
+    "lr": 0.01,
+    "batch": 8,
+    "embedding": 300,
+    "heads": 6,
+    "optimizer": "Adam"
+  }
+]

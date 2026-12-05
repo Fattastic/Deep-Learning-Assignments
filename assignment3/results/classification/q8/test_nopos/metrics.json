@@ -1,0 +1,19 @@
+[
+  {
+    "dataset": "xor",
+    "pool": [
+      "select"
+    ],
+    "history": [
+      0.7498,
+      0.7498
+    ],
+    "seed": 42,
+    "lr": 0.01,
+    "batch": 8,
+    "embedding": 300,
+    "heads": null,
+    "optimizer": "Adam",
+    "positions": false
+  }
+]

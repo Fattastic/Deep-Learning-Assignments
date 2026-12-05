@@ -1,0 +1,25 @@
+[
+  {
+    "dataset": "imdb",
+    "pool": "select",
+    "history": [
+      0.811,
+      0.832,
+      0.8486,
+      0.848,
+      0.8498,
+      0.8406,
+      0.848,
+      0.823
+    ],
+    "seed": 42,
+    "lr": 0.0003,
+    "batch": 64,
+    "embedding": 300,
+    "heads": 6,
+    "optimizer": "Adam",
+    "positions": false,
+    "blocks": 3,
+    "dropout": 0.1
+  }
+]
