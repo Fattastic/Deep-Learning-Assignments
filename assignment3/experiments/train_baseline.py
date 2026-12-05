@@ -6,6 +6,7 @@ import torch
 from torch.nn import functional as F
 from datasets.batching import batches
 from models.baseline import Baseline
+from models.attention import SimpleAttention, SelfAttention
 
 
 def evaluate(model, xs, ys, size, pad, device):
@@ -22,22 +23,27 @@ def main():
     from data_trf import load_imdb, load_imdb_synth, load_xor
     p = argparse.ArgumentParser()
     p.add_argument('--seed', type=int, default=42)
-    p.add_argument('--epochs', type=int, default=5, choices=range(1, 6))
+    p.add_argument('--epochs', type=int, default=150, choices=range(1, 151)) #updated epochs to go upto 150 fpr Q5
     p.add_argument('--lr', type=float, default=.003)
     p.add_argument('--batch-size', type=int, default=128)
     p.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
     p.add_argument('--datasets', nargs='+', choices=['imdb', 'synth', 'xor'], default=['imdb', 'synth', 'xor'])
     p.add_argument('--output', type=Path, default=Path('results/classification/baseline'))
+    p.add_argument('--model', choices=['baseline', 'simple', 'self'], default='baseline') #Q5 
+    p.add_argument('--pools', nargs='+', default=['mean', 'max', 'select']) #Q5
     a = p.parse_args()
     a.output.mkdir(parents=True, exist_ok=True)
     rows = []
     for name in a.datasets:
         loader = {'imdb': load_imdb, 'synth': load_imdb_synth, 'xor': load_xor}[name]
         (xt, yt), (xv, yv), (i2w, w2i), nc = (loader(final=False) if name == 'imdb' else loader())
-        for mode in ('mean', 'max', 'select'):
+        #for mode in ('mean', 'max', 'select'):
+        for mode in a.pools: #for Q5
             random.seed(a.seed)
             torch.manual_seed(a.seed)
-            model = Baseline(len(i2w), nc, w2i['.pad'], mode).to(a.device)
+            #model = Baseline(len(i2w), nc, w2i['.pad'], mode).to(a.device)
+            cls = Baseline if a.model == 'baseline' else SimpleAttention
+            model = cls(len(i2w), nc, w2i['.pad'], mode).to(a.device) 
             opt = torch.optim.Adam(model.parameters(), lr=a.lr)
             history = []
             for epoch in range(a.epochs):
@@ -62,3 +68,7 @@ def main():
 if __name__ == '__main__':
     main()
 
+#running experiments Q5: 
+# python -m experiments.train_baseline --model simple --pools select --datasets imdb --epochs 10 --lr 0.01 --batch-size 8 --output results/classification/simple_attention
+# python -m experiments.train_baseline --model simple --pools select --datasets synth --epochs 100 --lr 0.01 --batch-size 8 --device mps --output results/classification/simple_attention
+# python -m experiments.train_baseline --model simple --pools select --datasets xor --epochs 15 --lr 0.01 --batch-size 8 --device mps --output results/classification/simple_attention
