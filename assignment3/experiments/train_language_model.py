@@ -84,6 +84,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--batches', type=int, default=50_000)
+    p.add_argument('--ntrain', type=int, default=100_000, help='Characters of toy training data to generate (the default is the assignment\'s)')
     p.add_argument('--batch-size', type=int, default=32)
     p.add_argument('--context', type=int, default=256)
     p.add_argument('--lr', type=float, default=3e-4)
@@ -108,7 +109,8 @@ def main():
     a.output.mkdir(parents=True, exist_ok=True)
     writer = SummaryWriter(a.output / 'tensorboard')
 
-    (train, val), (i2c, c2i) = load_toy(final=False)
+    # The toy grammar can generate as much training data as we want, the validation data stays the same
+    (train, val), (i2c, c2i) = load_toy(ntrain=a.ntrain, final=False)
     model = AutoregressiveTransformer(len(i2c), a.emb, a.heads, a.blocks, a.dropout, a.context).to(a.device)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr)
 
