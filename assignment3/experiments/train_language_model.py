@@ -4,6 +4,7 @@ import math
 import random
 from pathlib import Path
 import torch
+import torch.distributions as dist
 from torch.nn import functional as F
 from torch.utils.tensorboard import SummaryWriter
 from datasets.language_modeling import slice_batch
@@ -44,6 +45,38 @@ def validate(model, data, batches=1000, batch_size=32, context=256, device='cpu'
     return total / count / math.log(2)
 
 
+def sample(lnprobs, temperature=1.0):
+    """
+    Sample an element from a categorical distribution
+    :param lnprobs: Outcome logits
+    :param temperature: Sampling temperature. 1.0 follows the given
+        distribution, 0.0 returns the maximum probability element.
+    :return: The index of the sampled element.
+    """
+    # Given in the assignment
+    if temperature == 0.0:
+        return lnprobs.argmax()
+
+    p = F.softmax(lnprobs / temperature, dim=0)
+    cd = dist.Categorical(p)
+
+    return cd.sample()
+
+
+def generate(model, seed, length=200, temperature=1.0, context=256):
+    # Q13: feed the seed through the model, sample from the last position, append, repeat
+    model.eval()
+    tokens = seed.clone()                                               # (S,)
+    with torch.no_grad():
+        for _ in range(length):
+            # Crop to the last `context` characters, since the position table is only that long
+            x = tokens[-context:][None, :]                              # (1, t)
+            logits = model(x)[0, -1, :]                                 # (vocab,)
+            tokens = torch.cat([tokens, sample(logits, temperature)[None]])
+    model.train()
+    return tokens                                                       # (S + length,)
+
+
 def main():
     from data_trf import load_toy
     p = argparse.ArgumentParser()
@@ -61,6 +94,9 @@ def main():
     p.add_argument('--log-every', type=int, default=100)
     p.add_argument('--val-every', type=int, default=10_000)
     p.add_argument('--val-batches', type=int, default=1000)
+    p.add_argument('--seed-length', type=int, default=16)
+    p.add_argument('--sample-length', type=int, default=200)
+    p.add_argument('--temperature', type=float, default=1.0)
     p.add_argument('--device', default=default_device())
     p.add_argument('--output', type=Path, default=Path('results/language_modeling/run'))
     a = p.parse_args()
@@ -80,9 +116,19 @@ def main():
 
     def run_validation(i):
         bits = validate(model, val, a.val_batches, a.batch_size, a.context, a.device)
+
+        # Random seed of S characters from the validation data, then sample a continuation
+        start = random.randint(0, val.size(0) - a.seed_length)
+        seed = val[start:start + a.seed_length].long().to(a.device)    # (S,)
+        tokens = generate(model, seed, a.sample_length, a.temperature, a.context)
+        text = ''.join(i2c[t] for t in tokens.tolist())
+        sample_text = f'[{text[:a.seed_length]}]{text[a.seed_length:]}'  # Seed in brackets
+
         writer.add_scalar('val/bits', bits, i)
-        val_history.append(dict(batch=i, val_bits=bits))
+        writer.add_text('sample', sample_text, i)
+        val_history.append(dict(batch=i, val_bits=bits, sample=sample_text))
         print(f'batch {i} validation {bits:.3f} bits', flush=True)
+        print(f'  sample: {sample_text}', flush=True)
 
     history, val_history = [], []
     run_validation(0)  # At initialization, before any training (Q12)

@@ -32,3 +32,26 @@ def test_attention_default_not_causal():
     x2 = x.clone()
     x2[:, 5] += 1.0
     assert not torch.allclose(attention(x)[:, :5], attention(x2)[:, :5])
+
+
+def test_generate():
+    from experiments.train_language_model import generate
+
+    # A model that always puts all its weight on character 7
+    class Always7(torch.nn.Module):
+        def forward(self, x):
+            logits = torch.full((x.size(0), x.size(1), 31), -1e4)
+            logits[:, :, 7] = 1e4
+            return logits
+
+    seed = torch.tensor([1, 2, 3, 4])
+    out = generate(Always7(), seed, length=5, temperature=1.0)
+    assert out.tolist() == [1, 2, 3, 4, 7, 7, 7, 7, 7]
+
+
+def test_generate_crops_context():
+    # Generating past the position table must not crash, because the input is cropped
+    from experiments.train_language_model import generate
+    model = AutoregressiveTransformer(31, emb=12, heads=2, blocks=1, context=8)
+    out = generate(model, torch.tensor([1, 2, 3]), length=20, context=8)
+    assert out.shape == (23,)
