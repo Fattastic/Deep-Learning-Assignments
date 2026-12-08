@@ -4,3 +4,4 @@ wget
 tqdm
 matplotlib
 pytest
+tensorboard

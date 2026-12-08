@@ -1,0 +1,99 @@
+import argparse
+import json
+import math
+import random
+from pathlib import Path
+import torch
+from torch.nn import functional as F
+from torch.utils.tensorboard import SummaryWriter
+from datasets.language_modeling import slice_batch
+from models.autoregressive import AutoregressiveTransformer
+
+
+def default_device():
+    if torch.cuda.is_available():
+        return 'cuda'
+    if torch.backends.mps.is_available():
+        return 'mps'
+    return 'cpu'
+
+
+def lm_loss(model, x, y):
+    logits = model(x)                                                   # (b, t, vocab)
+
+    # Cross-entropy at every position. It wants the classes in dimension 1, so (b, t, vocab) -> (b, vocab, t)
+    loss = F.cross_entropy(logits.transpose(1, 2), y, reduction='sum')
+
+    # Divide by the number of tokens, so batch size and context length don't change the scale of the curve
+    return loss / y.numel()
+
+
+def main():
+    from data_trf import load_toy
+    p = argparse.ArgumentParser()
+    p.add_argument('--seed', type=int, default=42)
+    p.add_argument('--batches', type=int, default=50_000)
+    p.add_argument('--batch-size', type=int, default=32)
+    p.add_argument('--context', type=int, default=256)
+    p.add_argument('--lr', type=float, default=3e-4)
+    p.add_argument('--warmup', type=int, default=1000, help='Batches of linear learning-rate warmup (0 turns it off)')
+    p.add_argument('--clip', type=float, default=1.0, help='Maximum gradient norm (0 turns clipping off)')
+    p.add_argument('--emb', type=int, default=300)
+    p.add_argument('--heads', type=int, default=6)
+    p.add_argument('--blocks', type=int, default=6)
+    p.add_argument('--dropout', type=float, default=0.1)
+    p.add_argument('--log-every', type=int, default=100)
+    p.add_argument('--device', default=default_device())
+    p.add_argument('--output', type=Path, default=Path('results/language_modeling/run'))
+    a = p.parse_args()
+
+    random.seed(a.seed)
+    torch.manual_seed(a.seed)
+    a.output.mkdir(parents=True, exist_ok=True)
+    writer = SummaryWriter(a.output / 'tensorboard')
+
+    (train, val), (i2c, c2i) = load_toy(final=False)
+    model = AutoregressiveTransformer(len(i2c), a.emb, a.heads, a.blocks, a.dropout, a.context).to(a.device)
+    opt = torch.optim.Adam(model.parameters(), lr=a.lr)
+
+    # Warmup: the learning rate grows linearly from almost 0 to lr over the first `warmup` batches, then stays constant
+    warmup = lambda i: min(1.0, (i + 1) / a.warmup) if a.warmup > 0 else 1.0
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, warmup)
+
+    history = []
+    running_loss, running_norm = 0.0, 0.0
+    model.train()
+    for i in range(1, a.batches + 1):
+        x, y = slice_batch(train, a.batch_size, a.context, a.device)    # (b, t), (b, t)
+
+        opt.zero_grad(set_to_none=True)
+        loss = lm_loss(model, x, y)
+        loss.backward()
+
+        # Returns the norm from before clipping, which is what the gradient-norm curve should show
+        norm = torch.nn.utils.clip_grad_norm_(model.parameters(), a.clip if a.clip > 0 else float('inf'))
+        opt.step()
+        sched.step()
+
+        running_loss += loss.item()
+        running_norm += norm.item()
+        if i % a.log_every == 0:
+            # Average over the last log_every batches, and convert nats to bits
+            bits = running_loss / a.log_every / math.log(2)
+            grad_norm = running_norm / a.log_every
+            lr = sched.get_last_lr()[0]
+
+            writer.add_scalar('train/bits', bits, i)
+            writer.add_scalar('train/grad_norm', grad_norm, i)
+            writer.add_scalar('train/lr', lr, i)
+            history.append(dict(batch=i, train_bits=bits, grad_norm=grad_norm, lr=lr))
+            print(f'batch {i} train {bits:.3f} bits, grad norm {grad_norm:.2f}, lr {lr:.2e}', flush=True)
+            running_loss, running_norm = 0.0, 0.0
+
+    writer.close()
+    config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}
+    (a.output / 'metrics.json').write_text(json.dumps(dict(config=config, history=history), indent=2))
+
+
+if __name__ == '__main__':
+    main()
