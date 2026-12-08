@@ -5,11 +5,11 @@ from models.baseline import Baseline, pool
 
 
 class TransformerBlock(nn.Module):
-    def __init__(self, emb=300, heads=6, feedfwd = 4, dropout=0.1):
+    def __init__(self, emb=300, heads=6, feedfwd = 4, dropout=0.1, causal=False):
         super().__init__()
         self.norm1 =nn.LayerNorm(emb )
         self.norm2=nn.LayerNorm(emb)
-        self.attention = SelfAttention(emb, heads)
+        self.attention = SelfAttention(emb, heads, causal)
         
         self.ffwd= nn.Sequential(
             nn.Linear(emb, feedfwd * emb),

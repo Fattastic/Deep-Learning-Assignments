@@ -41,10 +41,11 @@ class SimpleAttention(Baseline): #new simple attention class for pos embs (Q8)
         return self.linear(pool(x, mask, self.pooling))
 
 class SelfAttention(nn.Module):
-    def __init__(self, emb=300, heads= 6): 
+    def __init__(self, emb=300, heads= 6, causal=False): 
         super().__init__()
         assert emb% heads == 0 #check that embs is evenly divisable
         self.heads = heads
+        self.causal = causal # Only the autoregressive model (Q11) turns this on
         self.tokeys = nn.Linear (emb, emb)
         self.toqueries= nn.Linear(emb, emb)
         self.tovalues= nn.Linear(emb, emb)
@@ -58,6 +59,10 @@ class SelfAttention(nn.Module):
         q = self.toqueries(x).view(batch, time, heads, size).transpose(1,2)
         v= self.tovalues(x).view(batch, time, heads,  size).transpose(1,2)
         weights= torch.matmul(q,k.transpose(2, 3))/size**0.5  #"compute the SA weights from dimensions 3 and 4 "" w scaling
+        if self.causal:
+            # Causal mask from the lecture: W'ij = -inf if j > i, so no position can attend to the future
+            i, j = torch.triu_indices(time, time, offset=1, device=x.device)
+            weights[..., i, j] = float('-inf')
         if mask is not None:
             weights = weights.masked_fill(~mask[:,None,None,:],  float('-inf'))
         weights = F.softmax(weights, dim = 3)
