@@ -118,6 +118,11 @@ def main():
     warmup = lambda i: min(1.0, (i + 1) / a.warmup) if a.warmup > 0 else 1.0
     sched = torch.optim.lr_scheduler.LambdaLR(opt, warmup)
 
+    config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}
+
+    def save_metrics():
+        (a.output / 'metrics.json').write_text(json.dumps(dict(config=config, history=history, validation=val_history), indent=2))
+
     def run_validation(i):
         bits = validate(model, val, a.val_batches, a.batch_size, a.context, a.device)
 
@@ -134,6 +139,9 @@ def main():
         # tqdm.write prints above the progress bar instead of breaking it
         tqdm.write(f'batch {i} validation {bits:.3f} bits')
         tqdm.write(f'  sample: {sample_text}')
+
+        # Save after every validation, so a crash or disconnect doesn't lose the results so far
+        save_metrics()
 
     history, val_history = [], []
     run_validation(0)  # At initialization, before any training (Q12)
@@ -177,8 +185,7 @@ def main():
             run_validation(i)
 
     writer.close()
-    config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}
-    (a.output / 'metrics.json').write_text(json.dumps(dict(config=config, history=history, validation=val_history), indent=2))
+    save_metrics()
 
 
 if __name__ == '__main__':
