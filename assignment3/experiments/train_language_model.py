@@ -28,6 +28,22 @@ def lm_loss(model, x, y):
     return loss / y.numel()
 
 
+def validate(model, data, batches=1000, batch_size=32, context=256, device='cpu'):
+    # Q12: log-probability of the next character at the last position only, where the model sees a full context
+    model.eval()
+    total, count = 0.0, 0
+    with torch.no_grad():
+        for _ in range(batches):
+            x, y = slice_batch(data, batch_size, context, device)       # (b, t), (b, t)
+            logits = model(x)[:, -1, :]                                 # (b, vocab), last position only
+            total += F.cross_entropy(logits, y[:, -1], reduction='sum').item()
+            count += y.size(0)
+    model.train()
+
+    # Average negative log-probability per character, converted from nats to bits
+    return total / count / math.log(2)
+
+
 def main():
     from data_trf import load_toy
     p = argparse.ArgumentParser()
@@ -43,6 +59,8 @@ def main():
     p.add_argument('--blocks', type=int, default=6)
     p.add_argument('--dropout', type=float, default=0.1)
     p.add_argument('--log-every', type=int, default=100)
+    p.add_argument('--val-every', type=int, default=10_000)
+    p.add_argument('--val-batches', type=int, default=1000)
     p.add_argument('--device', default=default_device())
     p.add_argument('--output', type=Path, default=Path('results/language_modeling/run'))
     a = p.parse_args()
@@ -60,7 +78,15 @@ def main():
     warmup = lambda i: min(1.0, (i + 1) / a.warmup) if a.warmup > 0 else 1.0
     sched = torch.optim.lr_scheduler.LambdaLR(opt, warmup)
 
-    history = []
+    def run_validation(i):
+        bits = validate(model, val, a.val_batches, a.batch_size, a.context, a.device)
+        writer.add_scalar('val/bits', bits, i)
+        val_history.append(dict(batch=i, val_bits=bits))
+        print(f'batch {i} validation {bits:.3f} bits', flush=True)
+
+    history, val_history = [], []
+    run_validation(0)  # At initialization, before any training (Q12)
+
     running_loss, running_norm = 0.0, 0.0
     model.train()
     for i in range(1, a.batches + 1):
@@ -90,9 +116,12 @@ def main():
             print(f'batch {i} train {bits:.3f} bits, grad norm {grad_norm:.2f}, lr {lr:.2e}', flush=True)
             running_loss, running_norm = 0.0, 0.0
 
+        if i % a.val_every == 0 or i == a.batches:
+            run_validation(i)
+
     writer.close()
     config = {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()}
-    (a.output / 'metrics.json').write_text(json.dumps(dict(config=config, history=history), indent=2))
+    (a.output / 'metrics.json').write_text(json.dumps(dict(config=config, history=history, validation=val_history), indent=2))
 
 
 if __name__ == '__main__':

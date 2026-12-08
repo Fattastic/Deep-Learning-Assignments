@@ -23,3 +23,17 @@ def test_slice_batch_edges():
     x, y = slice_batch(data, 4, 10)
     assert torch.equal(x[0], torch.arange(10))
     assert torch.equal(y[0], torch.arange(1, 11))
+
+
+def test_validate_uniform_model():
+    # A model that gives the same logit to every character should score exactly log2(vocab) bits
+    import math
+    from experiments.train_language_model import validate
+
+    class Uniform(torch.nn.Module):
+        def forward(self, x):
+            return torch.zeros(x.size(0), x.size(1), 31)
+
+    data = torch.randint(0, 31, (500,), dtype=torch.uint8)
+    bits = validate(Uniform(), data, batches=5, batch_size=4, context=16)
+    assert abs(bits - math.log2(31)) < 1e-5
