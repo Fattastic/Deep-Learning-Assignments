@@ -2,11 +2,13 @@ import argparse
 import json
 import math
 import random
+import time
 from pathlib import Path
 import torch
 import torch.distributions as dist
 from torch.nn import functional as F
 from torch.utils.tensorboard import SummaryWriter
+from tqdm import tqdm
 from datasets.language_modeling import slice_batch
 from models.autoregressive import AutoregressiveTransformer
 
@@ -127,15 +129,19 @@ def main():
         writer.add_scalar('val/bits', bits, i)
         writer.add_text('sample', sample_text, i)
         val_history.append(dict(batch=i, val_bits=bits, sample=sample_text))
-        print(f'batch {i} validation {bits:.3f} bits', flush=True)
-        print(f'  sample: {sample_text}', flush=True)
+        # tqdm.write prints above the progress bar instead of breaking it
+        tqdm.write(f'batch {i} validation {bits:.3f} bits')
+        tqdm.write(f'  sample: {sample_text}')
 
     history, val_history = [], []
     run_validation(0)  # At initialization, before any training (Q12)
 
     running_loss, running_norm = 0.0, 0.0
+    start_time = time.time()
     model.train()
-    for i in range(1, a.batches + 1):
+    # Progress bar with speed and estimated time left
+    bar = tqdm(range(1, a.batches + 1), desc='Training', unit='batch')
+    for i in bar:
         x, y = slice_batch(train, a.batch_size, a.context, a.device)    # (b, t), (b, t)
 
         opt.zero_grad(set_to_none=True)
@@ -154,12 +160,15 @@ def main():
             bits = running_loss / a.log_every / math.log(2)
             grad_norm = running_norm / a.log_every
             lr = sched.get_last_lr()[0]
+            minutes = (time.time() - start_time) / 60  # Training time so far, for reporting the run length
 
             writer.add_scalar('train/bits', bits, i)
             writer.add_scalar('train/grad_norm', grad_norm, i)
             writer.add_scalar('train/lr', lr, i)
-            history.append(dict(batch=i, train_bits=bits, grad_norm=grad_norm, lr=lr))
-            print(f'batch {i} train {bits:.3f} bits, grad norm {grad_norm:.2f}, lr {lr:.2e}', flush=True)
+            history.append(dict(batch=i, train_bits=bits, grad_norm=grad_norm, lr=lr, minutes=minutes))
+            bar.set_postfix(bits=f'{bits:.3f}', grad_norm=f'{grad_norm:.2f}')
+            tqdm.write(f'batch {i} train {bits:.3f} bits, grad norm {grad_norm:.2f}, lr {lr:.2e}, '
+                       f'{minutes:.1f} min ({60 * minutes / i:.2f} s per batch)')
             running_loss, running_norm = 0.0, 0.0
 
         if i % a.val_every == 0 or i == a.batches:
