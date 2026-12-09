@@ -4,7 +4,7 @@ A shared implementation organized by functionality, not by student or question n
 
 ## Setup
 From this directory, create a Python environment, install PyTorch appropriate for your CPU/GPU (https://pytorch.org/get-started/locally/), then run `python -m pip install -r requirements.txt`.
-Download the lecturer's original dataset script from https://gist.github.com/pbloem/1e7750850d3e1095e3ccfb3e98e3db77 and save it as `data_trf.py` in this directory. Use `final=False` for validation. Do not commit downloaded data.
+The lecturer's dataset script is included as `data_trf.py` (original: https://gist.github.com/pbloem/1e7750850d3e1095e3ccfb3e98e3db77). Use `final=False` for validation. Do not commit downloaded data.
 
 ## Architecture and ownership
 
@@ -28,4 +28,4 @@ From assignment3: `python -m experiments.train_baseline --device cuda --epochs 5
 The shared report is edited in [Overleaf](https://www.overleaf.com/project/6b0ee6dcf6fceb3ac60538ae). Each member writes their own answers there.
 
 ## Collaboration
-Use feature branches (baseline, transformer, language-model), review shared-interface changes together, and merge reusable implementations early. Each member owns their experiments. The starter baseline and simple attention are provided; later architectures and experiments are intentionally not implemented here. Full dataset experiments are pending.
+Use feature branches (baseline, transformer, language-model), review shared-interface changes together, and merge reusable implementations early. Each member owns their experiments. All fourteen questions have implementations and experimental results in this repository. Historical metrics are retained unchanged; not every early tuning run was archived. The report's independently checked source revision is `313bcf4d095b9923caa985ce9daa9a6db0d2b894`. For attention comparisons use `experiments.train_attention` with explicit `--model simple`, `--model full` or `--model transformer` and a distinct `--output` directory. The baseline runner's legacy `--model self` now selects the full attention classifier. Regenerate language-model figures with `python -m experiments.plot_language_model`; this includes the initial Q13 validation point and a separate Q14 10M training/validation curve. The final report is maintained in Overleaf.

@@ -22,7 +22,7 @@ def main():
     p.add_argument('--batch-size', type=int, default=8)
     p.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu')
     p.add_argument('--datasets', nargs='+', choices=['imdb', 'synth', 'xor'], default=['imdb', 'synth', 'xor'])
-    p.add_argument('--output', type=Path)
+    p.add_argument('--output', type=Path, required=True)
     #p.add_argument('--model', choices=['simple', 'full', 'transformer' ], default='full')  
     p.add_argument('--pools', nargs='+', default=['mean', 'max', 'select']) 
     p.add_argument('--positions', action= 'store_true')

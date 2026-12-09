@@ -14,7 +14,7 @@ def load(path):
 
 def plot_loss(run, baselines, path):
     train = run['history']
-    val = [v for v in run['validation'] if v['batch'] > 0]
+    val = run['validation']
     fig, ax = plt.subplots(figsize=(9, 5))
 
     ax.plot([h['batch'] for h in train], [h['train_bits'] for h in train], label='Training loss (average over 100 batches)')
@@ -86,6 +86,10 @@ def main():
         if (a.results / folder / 'metrics.json').exists():
             runs.append((label, load(a.results / folder / 'metrics.json')))
     plot_validation(runs, baselines, out / 'q14_validation.png')
+    if (a.results / 'q14_10m' / 'metrics.json').exists():
+        plot_loss(load(a.results / 'q14_10m' / 'metrics.json'),
+                  load(a.results / 'baselines_10m.json')['bits'],
+                  out / 'q14_10m_loss.png')
 
 
 if __name__ == '__main__':

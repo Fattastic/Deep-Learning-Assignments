@@ -6,7 +6,7 @@ import torch
 from torch.nn import functional as F
 from datasets.batching import batches
 from models.baseline import Baseline
-from models.attention import SimpleAttention, SelfAttention
+from models.attention import SimpleAttention, FullSelfAttention
 
 
 def evaluate(model, xs, ys, size, pad, device):
@@ -42,7 +42,8 @@ def main():
             random.seed(a.seed)
             torch.manual_seed(a.seed)
             #model = Baseline(len(i2w), nc, w2i['.pad'], mode).to(a.device)
-            cls = Baseline if a.model == 'baseline' else SimpleAttention
+            cls = {'baseline': Baseline, 'simple': SimpleAttention,
+                   'self': FullSelfAttention}[a.model]
             model = cls(len(i2w), nc, w2i['.pad'], mode).to(a.device) 
             opt = torch.optim.Adam(model.parameters(), lr=a.lr)
             history = []
