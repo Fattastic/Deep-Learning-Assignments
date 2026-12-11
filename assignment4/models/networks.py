@@ -32,7 +32,7 @@ class Decoder(nn.Module):
             # One probability per pixel
             self.out = nn.Linear(hidden, 28 * 28)
         elif dist == 'categorical':
-            # A small feature vector per pixel, then one layer shared by all pixels gives the 256 grey values.
+            # A small feature vector per pixel, then one layer shared by all pixels gives the 256 gray values.
             # A direct hidden -> 28*28*256 layer would need about 60M weights
             self.out = nn.Linear(hidden, 28 * 28 * features)
             self.pixel = nn.Linear(features, 256)
@@ -47,7 +47,7 @@ class Decoder(nn.Module):
             return p.view(-1, 1, 28, 28)   # (b, 1, 28, 28)
 
         f = F.relu(self.out(h)).view(-1, 1, 28, 28, self.features) # (b, 1, 28, 28, features)
-        return F.softmax(self.pixel(f), dim=-1)                    # (b, 1, 28, 28, 256), grey values last
+        return F.softmax(self.pixel(f), dim=-1)                    # (b, 1, 28, 28, 256), gray values last
 
     def sample(self, z):
         # Samples images from the output distribution instead of returning its parameters
