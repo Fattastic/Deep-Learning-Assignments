@@ -60,63 +60,85 @@ def elbo_loss(model, x, target):
 \end{lstlisting}
 
 \subsection*{Question 7: Training and qualitative evaluation}
-The experiment uses a seeded 55,000/5,000 split of the MNIST training set
-(seed 42), a 20-dimensional latent space, 300 hidden units, Adam with
-learning rate $10^{-3}$, batch size 128 and 20 epochs. The checkpoint
-with the lowest validation negative ELBO is used for reconstruction
-and generation. The loss figure tracks the total negative ELBO,
-reconstruction negative log likelihood, and KL separately. The
-reconstruction figure compares held-out inputs, decoder means and
-actual sampled observations; the generation figure contrasts means and
-samples from independently drawn prior latents.
-
-The Bernoulli experiment completed on a CPU (PyTorch 2.15.0).
-Table~\ref{tab:q7-loss} gives the measured losses in nats per image.
-Validation negative ELBO decreased by 30.3\% from epoch 1 to its
-minimum at epoch 19; the final training--validation gap was only
-1.94 nats per image. The reconstruction term decreased substantially,
-while the KL increased, indicating that the posterior did not collapse
-completely to the prior. Validation loss rose slightly in the last
-epoch; hence epoch 19 was selected for evaluation.
+Both VAEs were trained on CUDA with PyTorch 2.11.0+cu128 for 20 epochs
+using the same seeded 55,000/5,000 MNIST training/validation split (seed 42).
+Both used 20 latent dimensions, 300 hidden units and Adam with learning
+rate $10^{-3}$. The Bernoulli batch size was 128; the categorical batch
+size was 64 to reduce memory usage. The Bernoulli targets were binarized,
+whereas categorical targets retained all 256 intensity levels. The
+lowest validation negative ELBO determined the checkpoint used for
+reconstruction and generation.
 
 \begin{table}[htbp]\centering
-\begin{tabular}{rrrrr}
+\small
+\begin{tabular}{lrrrr}
 \hline
-Epoch & Train loss & Val. loss & Val. NLL & Val. KL \\
+Model & Epoch & Train loss & Val. NLL & Val. KL \\
 \hline
-1 & 169.55 & 126.36 & 104.93 & 21.43 \\
-19 & 86.64 & 88.08 & 58.95 & 29.13 \\
-20 & 86.37 & 88.31 & 58.76 & 29.56 \\
+Bernoulli & 1 & 169.13 & 104.42 & 21.19 \\
+Bernoulli & 20 & 86.57 & 57.86 & 30.33 \\
+Categorical & 1 & 965.12 & 773.69 & 25.89 \\
+Categorical & 20 & 682.51 & 647.87 & 42.65 \\
 \hline
 \end{tabular}
-\caption{Measured Bernoulli VAE training and validation results.}
+\caption{Measured CUDA results in nats per image. Validation negative
+ELBO is the sum of validation NLL and KL, before rounding.}
 \label{tab:q7-loss}
 \end{table}
 
-The held-out reconstructions preserve the overall shapes of most
-displayed digits, including the 1, 7 and 5 examples. Thin strokes
-(e.g., the fourth input) are sometimes fragmented in sampled images.
-The independently generated prior means include recognizable digit
-shapes, but some are ambiguous, and their sampled counterparts
-frequently contain broken strokes. This is consistent with uncertain
-pixel probabilities and independent Bernoulli sampling conditional
-on the latent vector. Thus, the model learns useful latent structure
-and can generate plausible digits without an input, but generation
-quality is not uniformly high. These visual examples are illustrative,
-not a quantitative estimate of digit recognition accuracy.
-The categorical alternative is implemented and tested but is not
-included in this reported training experiment.
-\IfFileExists{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}{
+The Bernoulli validation negative ELBO decreased from 125.61 to 88.19
+(29.79\%); the categorical validation negative ELBO decreased from
+799.57 to 690.52 (13.64\%). Both reached their lowest observed validation
+loss at epoch 20. Final training--validation gaps were 1.62 and
+8.01 nats per image, respectively. In both runs, the reconstruction
+NLL decreased while KL increased, showing that the approximate
+posterior did not collapse completely to the prior. The losses
+flattened towards the end of training, although further improvement
+cannot be ruled out. Absolute ELBO values and percentage improvements
+are not measures of relative model superiority: the observation spaces,
+decoder parameterizations and batch sizes differ.
+
+The reconstructions preserve most of the displayed digits' global
+shapes, including the 1, 7 and 5 examples. Bernoulli samples are binary
+and sometimes have fragmented strokes, whereas categorical samples
+retain intermediate intensities and more graded edges. Prior samples
+from both models include recognizable digit-like shapes as well as
+ambiguous or incomplete ones; some Bernoulli strokes are particularly
+fragmented, and some categorical outputs also contain disconnected
+regions. Conditional pixel independence and uncertain pixel
+probabilities can contribute to these artifacts. Decoder means
+visualize expected intensities rather than actual random observations.
+The ten displayed reconstructions and ten prior draws per model are
+illustrative, not a quantitative measure of recognition accuracy or
+evidence of categorical superiority. No independent test-set
+performance is claimed.
+
 \begin{figure}[htbp]\centering
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}
-\caption{Training and validation negative ELBO, reconstruction NLL and KL.}
+\textbf{Bernoulli}\\
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}\\
+\textbf{Categorical}\\
+\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/loss_curves.pdf}
+\caption{Training and validation negative ELBO, reconstruction NLL and
+KL divergence for the two CUDA experiments.}
+\label{fig:q7-loss}
 \end{figure}
+
 \begin{figure}[htbp]\centering
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/reconstructions.pdf}
-\caption{Held-out inputs, decoder means and sampled reconstructions.}
+\textbf{Bernoulli}\\
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/reconstructions.pdf}\\
+\textbf{Categorical}\\
+\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/reconstructions.pdf}
+\caption{Held-out inputs, decoder means and randomly sampled
+reconstructions for the same ten validation images.}
+\label{fig:q7-reconstruction}
 \end{figure}
+
 \begin{figure}[htbp]\centering
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/prior_samples.pdf}
-\caption{Decoder means and sampled digits from the standard normal prior.}
+\textbf{Bernoulli}\\
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/prior_samples.pdf}\\
+\textbf{Categorical}\\
+\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/prior_samples.pdf}
+\caption{Decoder means and randomly sampled images from independently
+drawn standard normal prior latents.}
+\label{fig:q7-generation}
 \end{figure}
-}{\textbf{Figures missing: retrieve the committed results directory.}}
