@@ -1,0 +1,26 @@
+name: Package Assignment 4 figures
+on:
+  push:
+    branches: [assignment4-overleaf-figures]
+    paths: ['.github/workflows/overleaf-figures.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p Figures
+          cp assignment4/results/figures/q1_*.pdf Figures/
+          for d in bernoulli categorical; do
+            for p in loss_curves reconstructions prior_samples; do
+              cp "assignment4/results/q5_q7/${d}_z20_seed42/$p.pdf" "Figures/q7_${d}_$p.pdf"
+            done
+          done
+          ls -l Figures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Assignment4-Figures
+          path: Figures/
+          if-no-files-found: error
