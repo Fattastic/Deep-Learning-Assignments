@@ -16,3 +16,19 @@ Shared interfaces: images are (B, 1, 28, 28) and the encoder expects floats in [
 
 ## Running
 From assignment4: `python -m pytest` for the tests, `python -m experiments.q1_samples` for the Q1 figures, and `python -m experiments.speed_test` to time one training batch on your device (picks CUDA, then MPS, then CPU).
+
+## Q5–7: VAE training (Ahmed)
+
+Run from `assignment4`:
+```bash
+python -m pytest
+python -m experiments.train_vae --dist bernoulli --epochs 20 --seed 42
+# Optional grayscale likelihood (more compute/memory):
+python -m experiments.train_vae --dist categorical --epochs 20 --batch-size 64 --seed 42
+# Reuse for Q8:
+python -m experiments.train_vae --latent 2 --epochs 20 --seed 42
+```
+
+The script uses a deterministic 55,000/5,000 MNIST training/validation split, Adam, 300 hidden units and latent dimension 20 by default. It records per-image negative ELBO, reconstruction NLL and KL, saves the best validation checkpoint, and produces loss curves, held-out reconstructions and prior samples as PNG/PDF. Files are in `results/q5_q7/<dist>_z<latent>_seed<seed>/` (history.csv, summary.json, best.pt and figures). Do not commit downloaded data or model checkpoints; figures and numerical results may be committed. The report fragment is `report/q5_q7.tex` (requires amsmath, listings, graphicx); insert the measured metrics and discussion after the MNIST run. The Q9 implementation can subclass VAE and override `prior_kl` and `sample_prior` without changing the training loop.
+
+Status: Q5/Q6 implemented; Q7 execution and measured results must be verified before submission.

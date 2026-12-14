@@ -1,0 +1,81 @@
+% Include in the group report with \input{report/q5_q7}.
+% Requires amsmath, graphicx, listings.
+\subsection*{Question 5: Combining the encoder and decoder}
+The encoder defines a diagonal Gaussian $q_\phi(z\mid x)$ with parameters
+$\mu_\phi(x)$ and $\log \sigma_\phi^2(x)$. A latent vector is sampled using
+the reparameterization trick and passed to the decoder, which returns
+$p_\theta(x\mid z)$ as pixel probabilities. For evaluation, the model
+samples $z\sim\mathcal{N}(0,I)$ independently of the input and then samples
+each pixel from the decoder distribution. Both Bernoulli and categorical
+likelihoods are supported. The default latent dimension is 20 and the
+hidden dimension is 300.
+
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\small,breaklines=true]
+def forward(self, x, return_stats=False):
+    mu, log_var = self.encoder(x)
+    probs = self.decoder(sample_latent(mu, log_var))
+    return (probs, mu, log_var) if return_stats else probs
+\end{lstlisting}
+
+\subsection*{Question 6: Training with the ELBO}
+For a batch of size $B$, the minimized objective is the negative ELBO
+estimated using one reparameterized draw $z_i$ per image:
+\[
+\mathcal{J}=\frac1B\sum_{i=1}^{B}
+\left[-\log p_\theta(x_i\mid z_i)
++\frac12\sum_{j=1}^{d}(\mu_{ij}^2+\exp(\ell_{ij})-\ell_{ij}-1)\right],
+\]
+where $\ell=\log \sigma^2$. The reconstruction term sums the log likelihood
+over all pixels; the KL term sums over the latent dimensions. Both retain
+shape $(B,)$ before the final batch average. Bernoulli observations are
+binarized at intensity 0.5, while categorical observations retain integer
+levels 0--255 and the encoder receives normalized floating-point images.
+For the categorical likelihood, gathering the probability of the observed
+level is equivalent to multiplying by a one-hot target and summing, but
+uses less memory. Adam updates both networks jointly. Validation uses
+evaluation mode without gradient tracking or parameter updates; epoch
+metrics are weighted by batch size and expressed in nats per image.
+
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\small,breaklines=true]
+def elbo_loss(model, x, target):
+    probs, mu, log_var = model(x, return_stats=True)
+    if model.dist == 'bernoulli':
+        log_px = log_bernoulli(target, probs,
+            reduction='sum', dim=(1, 2, 3))
+    else:
+        selected = probs.gather(-1,
+            target.long().unsqueeze(-1)).squeeze(-1)
+        log_px = selected.clamp(EPS, 1-EPS).log().sum(
+            dim=(1, 2, 3))
+    reconstruction = -log_px
+    divergence = model.prior_kl(mu, log_var)
+    return (reconstruction + divergence).mean(), reconstruction, divergence
+\end{lstlisting}
+
+\subsection*{Question 7: Training and qualitative evaluation}
+The experiment uses a seeded 55,000/5,000 split of the MNIST training set
+(seed 42), a 20-dimensional latent space, 300 hidden units, Adam with
+learning rate $10^{-3}$, batch size 128 and 20 epochs. The checkpoint
+with the lowest validation negative ELBO is used for reconstruction
+and generation. The loss figure tracks the total negative ELBO,
+reconstruction negative log likelihood, and KL separately. The
+reconstruction figure compares held-out inputs, decoder means and
+actual sampled observations; the generation figure contrasts means and
+samples from independently drawn prior latents.
+
+% Insert observed metrics from summary.json and discuss actual plots.
+% Do not claim experimental results until the MNIST run succeeds.
+\IfFileExists{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}{
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}
+\caption{Training and validation negative ELBO, reconstruction NLL and KL.}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/reconstructions.pdf}
+\caption{Held-out inputs, decoder means and sampled reconstructions.}
+\end{figure}
+\begin{figure}[htbp]\centering
+\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/prior_samples.pdf}
+\caption{Decoder means and sampled digits from the standard normal prior.}
+\end{figure}
+}{\textbf{Experimental results pending: run the MNIST experiment before submission.}}
