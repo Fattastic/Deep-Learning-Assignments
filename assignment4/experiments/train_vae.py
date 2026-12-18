@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from matplotlib.offsetbox import OffsetImage, AnnotationBbox
 import torch
 from torch.utils.data import DataLoader, random_split
 from torchvision.datasets import MNIST
@@ -108,6 +109,40 @@ def plot_images(model, loader, device, output):
         fig.tight_layout()
         save_figure(fig, output / name)
 
+#for q8
+@torch.no_grad()
+def encode_dataset(model, loader, device):
+    """Return posterior means, labels and images for every item in the loader."""
+    model.eval()
+    mus, labels, imgs = [], [], []
+    for images, y in loader:
+        x, _ = prepare_images(images.to(device), model.dist)
+        mu, _ = model.encoder(x)
+        mus.append(mu.cpu()); labels.append(y); imgs.append(x.cpu())
+    return torch.cat(mus).numpy(), torch.cat(labels).numpy(), torch.cat(imgs)
+
+def plot_latent(model, loader, device, output, n_images=300, name='latent'):
+    mu, labels, imgs = encode_dataset(model, loader, device)
+
+    #latent space scatter
+    fig, ax = plt.subplots(figsize=(6.5, 5.5))
+    sc = ax.scatter(mu[:, 0], mu[:, 1], c=labels, cmap='tab10', s=4, alpha=0.7)
+    fig.colorbar(sc, ax=ax, ticks=range(10), label='Digit')
+    ax.set(xlabel='$z_1$', ylabel='$z_2$', title='Latent space (posterior means)')
+    save_figure(fig, output / f'{name}_scatter')
+
+    #images at points
+    idx = torch.randperm(len(mu), generator=torch.Generator().manual_seed(0))[:n_images]
+    cmap = plt.get_cmap('tab10')
+    fig, ax = plt.subplots(figsize=(9, 9))
+    ax.scatter(mu[idx, 0], mu[idx, 1], s=0)  # invisible points, just to set the axis limits
+    for i in idx.tolist():
+        box = OffsetImage(imgs[i].squeeze().numpy(), cmap='gray_r', zoom=0.7)
+        ax.add_artist(AnnotationBbox(box, (mu[i, 0], mu[i, 1]), frameon=True, pad=0.1,
+                                     bboxprops=dict(edgecolor=cmap(int(labels[i])), linewidth=1.2)))
+    ax.margins(0.08)
+    ax.set(xlabel='$z_1$', ylabel='$z_2$', title=f'Latent space with {n_images} images')
+    save_figure(fig, output / f'{name}_images')
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -120,7 +155,7 @@ def main():
     p.add_argument('--seed', type=int, default=42)
     p.add_argument('--device', default=default_device())
     p.add_argument('--data', type=Path, default=Path('data'))
-    p.add_argument('--output', type=Path, default=Path('results/q5_q7'))
+    p.add_argument('--output', type=Path, default=Path('results/q5_q9'))
     p.add_argument('--threads', type=int, default=4)
     a = p.parse_args()
     if min(a.epochs, a.batch_size, a.latent, a.hidden, a.threads) < 1 or a.lr <= 0:
@@ -152,6 +187,8 @@ def main():
     plot_losses(history, output)
     torch.manual_seed(a.seed + 1)
     plot_images(model, val, a.device, output)
+    if a.latent == 2: #q8
+        plot_latent(model, val, a.device, output)
     summary = {'config': {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()},
                'dataset': 'MNIST', 'train_size': len(train.dataset), 'validation_size': len(val.dataset),
                'best_epoch': checkpoint['epoch'], 'best': history[checkpoint['epoch'] - 1],
