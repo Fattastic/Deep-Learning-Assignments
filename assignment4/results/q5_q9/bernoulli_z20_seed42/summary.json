@@ -1,0 +1,47 @@
+{
+  "config": {
+    "dist": "bernoulli",
+    "latent": 20,
+    "hidden": 300,
+    "epochs": 20,
+    "batch_size": 128,
+    "lr": 0.001,
+    "seed": 42,
+    "device": "cuda",
+    "data": "data",
+    "output": "results\\q5_q7",
+    "threads": 4
+  },
+  "dataset": "MNIST",
+  "train_size": 55000,
+  "validation_size": 5000,
+  "best_epoch": 20,
+  "best": {
+    "epoch": 20,
+    "train_loss": 86.57171890203303,
+    "train_reconstruction": 56.52792699751421,
+    "train_kl": 30.043792072088067,
+    "val_loss": 88.1907201171875,
+    "val_reconstruction": 57.85930555419922,
+    "val_kl": 30.3314142578125
+  },
+  "first": {
+    "epoch": 1,
+    "train_loss": 169.12943185147373,
+    "train_reconstruction": 153.39156056463068,
+    "train_kl": 15.737871256464178,
+    "val_loss": 125.60914631347656,
+    "val_reconstruction": 104.41624758300782,
+    "val_kl": 21.19289835510254
+  },
+  "last": {
+    "epoch": 20,
+    "train_loss": 86.57171890203303,
+    "train_reconstruction": 56.52792699751421,
+    "train_kl": 30.043792072088067,
+    "val_loss": 88.1907201171875,
+    "val_reconstruction": 57.85930555419922,
+    "val_kl": 30.3314142578125
+  },
+  "torch_version": "2.11.0+cu128"
+}
