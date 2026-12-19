@@ -479,7 +479,7 @@ Code, histories and underlying figures are available at
 \url{https://github.com/Fattastic/Deep-Learning-Assignments/tree/main/assignment4}.
 The supplied helper functions are included in \path{helpers_4a.py}.
 
-Nine tests cover the deterministic encoder/decoder shapes, sampling moments and gradients, KL divergence against PyTorch, and the compatibility of both output distributions with the supplied likelihood functions. Five further tests cover the combined VAE, likelihood equivalence, ELBO reduction, gradient flow, and training versus validation behavior. These 14 tests passed in the historical CPU verification run. The updated test suite additionally includes seven Q9 checks of the correlated Gaussian KL against \texttt{MultivariateNormal}, its identity-prior limit, prior sampling moments, gradient flow, and invalid prior parameters.
+Nine tests cover the deterministic encoder/decoder shapes, sampling moments and gradients, KL divergence against PyTorch, and the compatibility of both output distributions with the supplied likelihood functions. Five further tests cover the combined VAE, likelihood equivalence, ELBO reduction, gradient flow, and training versus validation behavior. These 14 tests passed in the historical CPU verification run. The updated test suite additionally includes seven Q9 checks of the correlated Gaussian KL against \texttt{MultivariateNormal}, its identity-prior limit, prior sampling moments, gradient flow, and invalid prior parameters. All 21 tests passed on CPU in 3.54 seconds in the GitHub Actions verification run at commit \texttt{b7e5437}: \url{https://github.com/Fattastic/Deep-Learning-Assignments/actions/runs/50506253889}.
 
 From \texttt{assignment4/}, run:
 \begin{lstlisting}[language=bash]

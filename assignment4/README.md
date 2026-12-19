@@ -72,4 +72,6 @@ The historical CPU verification passed 14 tests
 ([run](https://github.com/Fattastic/Deep-Learning-Assignments/actions/runs/49191428027)).
 The current suite additionally includes seven Q9 checks (KL against PyTorch,
 identity-prior limit, sampling moments, gradient flow and invalid inputs).
-Use `python -m pytest -q` for current verification.
+All 21 tests passed on CPU (3.54 s) at commit `b7e5437` in the [verified GitHub Actions run](https://github.com/Fattastic/Deep-Learning-Assignments/actions/runs/50506253889). Use `python -m pytest -q` for current verification.
+
+The full report source is `report/main.tex`. From `assignment4/`, compile it twice with `pdflatex report/main.tex` or use the supplied Overleaf archive with the same source and figures.
