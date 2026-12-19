@@ -1,0 +1,508 @@
+\documentclass{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[OT1]{fontenc}
+\usepackage[a4paper,margin=28mm]{geometry}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{charter}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{float}
+\usepackage{bm}
+\usepackage{needspace}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage[hyphens]{url}
+\usepackage{array}
+\setlength{\emergencystretch}{2em}
+\captionsetup{font=it}
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue!65!black},
+    commentstyle=\color{teal!65!black},
+    stringstyle=\color{orange!70!black},
+    breaklines=true, columns=fullflexible,
+    keepspaces=true, showstringspaces=false,
+    aboveskip=4pt, belowskip=5pt
+}
+% The same source compiles in Overleaf or from assignment4/ in the repository.
+\newcommand{\reportfigure}[3][]{%
+  \IfFileExists{Figures/#2}{\includegraphics[#1]{Figures/#2}}{%
+    \IfFileExists{results/#3}{\includegraphics[#1]{results/#3}}{%
+      \includegraphics[#1]{../results/#3}}}}
+\date{December 19, 2026}
+
+\title{Assignment 4A: Variational Auto-Encoders}
+
+\author{
+    Isabela Alvarenga Lopez (2901553) \\
+    Ahmed Fatta (2816370) \\
+    Eryn Teye (2755940)
+}
+
+\IfFileExists{commands.tex}{\input{commands}}{}
+
+\begin{document}
+
+\maketitle
+
+\section{Answers}
+
+% ==================================================
+% PART 1: ENCODER, DECODER, AND SAMPLING
+% ==================================================
+
+\subsection*{Part 1: Encoder, decoder, and sampling}
+
+\paragraph{Question 1}
+The decoder maps a batch of latent vectors $\bm{z}$ to the parameters of a distribution over images. Following the vanilla VAE from the lecture on latent variable models, it has one hidden layer of 300 units with a ReLU activation. We use a latent size of 20 by default, as in the PyTorch VAE example, and pass \texttt{latent=2} for Question 8.
+
+\begin{lstlisting}[language=Python]
+class Decoder(nn.Module):
+    # Deterministic map from latent vectors to the parameters of a distribution over images
+    def __init__(self, latent=20, hidden=300, dist='bernoulli', features=16):
+        super().__init__()
+        self.dist = dist
+        self.features = features
+        self.hidden = nn.Linear(latent, hidden)
+
+        if dist == 'bernoulli':
+            # One probability per pixel
+            self.out = nn.Linear(hidden, 28 * 28)
+        elif dist == 'categorical':
+            # A small feature vector per pixel, then one layer shared by all pixels gives the 256 gray values.
+            # A direct hidden -> 28*28*256 layer would need about 60M weights
+            self.out = nn.Linear(hidden, 28 * 28 * features)
+            self.pixel = nn.Linear(features, 256)
+        else:
+            raise ValueError(f'Unknown output distribution: {dist}')
+
+    def forward(self, z):
+        h = F.relu(self.hidden(z))  # (b, hidden)
+
+        if self.dist == 'bernoulli':
+            p = torch.sigmoid(self.out(h))  # (b, 784)
+            return p.view(-1, 1, 28, 28)  # (b, 1, 28, 28)
+
+        f = F.relu(self.out(h)).view(-1, 1, 28, 28, self.features)  # (b, 1, 28, 28, features)
+        return F.softmax(self.pixel(f), dim=-1)  # (b, 1, 28, 28, 256), gray values last
+
+    def sample(self, z):
+        # Samples images from the output distribution instead of returning its parameters
+        p = self(z)
+        if self.dist == 'bernoulli':
+            return torch.bernoulli(p)  # (b, 1, 28, 28), values 0 or 1
+        return torch.distributions.Categorical(probs=p).sample()  # (b, 1, 28, 28), values 0 to 255
+\end{lstlisting}
+
+For the Bernoulli option, the last layer has $28\times28$ outputs and a sigmoid turns each of them into the probability that a pixel is white. For the categorical option, every pixel needs a probability for each of the 256 gray values. A single layer from the hidden units to $28\times28\times256$ outputs would need about 60.4M parameters, so we instead map the hidden layer to a 16-dimensional feature vector per pixel and apply one linear layer, shared by all pixels, from these features to the 256 logits. A softmax over the last dimension gives the probabilities. This reduces the categorical decoder from about 60.4M to 3.8M parameters, while the output still has $28\times28\times256$ elements. We keep the gray values in the last dimension, which is the shape the \texttt{log\_categorical} helper expects. The tensor dimensions are
+\[
+\begin{aligned}
+\text{Bernoulli:}\quad & (B,20) \longrightarrow (B,300) \longrightarrow (B,784) \longrightarrow (B,1,28,28),\\
+\text{Categorical:}\quad & (B,20) \longrightarrow (B,300) \longrightarrow (B,1,28,28,16) \longrightarrow (B,1,28,28,256).
+\end{aligned}
+\]
+
+\medskip
+\noindent\textbf{Samples.}
+To sample from the uninitialized network, we draw $\bm{z}\sim\mathcal{N}(\bm{0},\bm{I})$, pass it through the decoder, and then sample every pixel from the resulting distribution with \texttt{sample}. Figures~\ref{fig:q1_bernoulli} and~\ref{fig:q1_categorical} show the mean image of each output distribution and one sampled image for eight random $\bm{z}$.
+
+\begin{figure}[H]
+    \centering
+    \reportfigure[width=0.85\textwidth]{q1_bernoulli.pdf}{figures/q1_bernoulli.pdf}
+    \caption{Untrained Bernoulli decoder. Top: pixel probabilities (the mean
+    image). Bottom: sampled images.}
+    \label{fig:q1_bernoulli}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \reportfigure[width=0.85\textwidth]{q1_categorical.pdf}{figures/q1_categorical.pdf}
+    \caption{Untrained categorical decoder. Top: expected gray value of each
+    pixel. Bottom: sampled images. Gray values are scaled to $[0,1]$.}
+    \label{fig:q1_categorical}
+\end{figure}
+
+In the untrained Bernoulli decoder, the pixel probabilities lie between 0.28 and 0.73 with a mean of 0.50, so the mean images are gray noise, and the samples are random black and white pixels. The categorical decoder is even closer to uniform. All probabilities lie between 0.0018 and 0.0084, compared to $1/256\approx0.0039$ for a uniform distribution, so the expected gray values stay between 124.6 and 128.4 (the middle of the range is 127.5) and the samples look like static. Neither decoder shows any structure yet, as expected before training.
+
+\paragraph{Question 2}
+The encoder flattens each image and applies a hidden layer of 300 units with a ReLU, like the decoder. One linear layer then outputs $2\times20$ values, which are split into the mean $\bm{\mu}$ and the log variance $\log\bm{\sigma}^2$ of a diagonal Gaussian $q(\bm{z}\mid\bm{x})$.
+
+\begin{lstlisting}[language=Python]
+class Encoder(nn.Module):
+    # Deterministic map from a batch of images to the parameters of a diagonal Gaussian on the latent space
+    def __init__(self, latent=20, hidden=300):
+        super().__init__()
+        self.hidden = nn.Linear(28 * 28, hidden)
+        self.out = nn.Linear(hidden, 2 * latent)
+
+    def forward(self, x):
+        # Expects floats in [0, 1], so categorical data (0 to 255) should be divided by 255 first
+        x = x.reshape(x.size(0), -1)  # (b, 1, 28, 28) -> (b, 784)
+        h = F.relu(self.hidden(x))  # (b, hidden)
+
+        # One linear layer gives both the means and the log variances
+        mu, log_var = self.out(h).chunk(2, dim=1)  # (b, latent) each
+        return mu, log_var
+\end{lstlisting}
+
+The tensor dimensions are
+\[
+(B,1,28,28) \longrightarrow (B,784) \longrightarrow (B,300) \longrightarrow (B,40)
+\longrightarrow \bm{\mu},\,\log\bm{\sigma}^2:(B,20).
+\]
+We predict the log variance instead of the variance because the output of a linear layer can be any real number, while variance must be positive. Taking $\bm{\sigma}^2=\exp(\log\bm{\sigma}^2)$ ensures $\bm{\sigma}^2$ is positive for any output, so the network needs no constraint.
+
+\paragraph{Question 3}
+The ELBO contains an expectation over $q(\bm{z}\mid\bm{x})$, which we estimate by sampling $\bm{z}$. A naive non-reparameterized sampling operation does not provide a pathwise gradient. If we draw $\bm{z}\sim\mathcal{N}(\bm{\mu},\operatorname{diag}(\bm{\sigma}^2))$ directly, there is no path for the gradient from the loss back to $\bm{\mu}$ and $\bm{\sigma}$, and therefore none from this reconstruction term to the encoder weights (the analytical KL still has a gradient).
+
+The reparametrization trick~\cite{kingma2014,rezende2014} moves the randomness into a separate variable that does not depend on the parameters. We first sample standard normal noise and then shift and scale it with the outputs of the encoder:
+\[
+\bm{\epsilon}\sim\mathcal{N}(\bm{0},\bm{I}),\qquad
+\bm{z}=\bm{\mu}+\bm{\sigma}\odot\bm{\epsilon},\qquad
+\bm{\sigma}=\exp\left(\tfrac{1}{2}\log\bm{\sigma}^2\right).
+\]
+The resulting $\bm{z}$ still follows $\mathcal{N}(\bm{\mu},\operatorname{diag}(\bm{\sigma}^2))$, but it is now a deterministic and differentiable function of $\bm{\mu}$ and $\bm{\sigma}$, with $\partial z_j/\partial\mu_j=1$ and $\partial z_j/\partial\sigma_j=\epsilon_j$. Writing $\phi$ for the encoder parameters, the gradient can therefore be moved inside the expectation,
+\[
+\nabla_\phi\,\mathbb{E}_{q_\phi(\bm{z}\mid\bm{x})}\left[f(\bm{z})\right]
+=\mathbb{E}_{\bm{\epsilon}\sim\mathcal{N}(\bm{0},\bm{I})}
+\left[\nabla_\phi f\left(\bm{\mu}_\phi(\bm{x})+\bm{\sigma}_\phi(\bm{x})\odot\bm{\epsilon}\right)\right],
+\]
+where $f(\bm{z})=\log p_\theta(\bm{x}\mid\bm{z})$. In practice, we estimate this expectation with a single sample of $\bm{\epsilon}$ per instance and let backpropagation handle the rest.
+
+\paragraph{Question 4}
+The function \texttt{sample} implements the reparametrization trick from Question 3, and \texttt{kl} returns the KL divergence between $q(\bm{z}\mid\bm{x})$ and the standard normal prior for every instance in the batch.
+
+\begin{lstlisting}[language=Python]
+def sample(mu, log_var):
+    # Reparametrization trick: z = mu + sigma * eps with eps ~ N(0, I), so the randomness sits in eps
+    # and gradients can flow back into mu and log_var
+    sigma = torch.exp(0.5 * log_var)  # (b, latent), since log sigma^2 / 2 = log sigma
+    eps = torch.randn_like(mu)  # (b, latent)
+    return mu + sigma * eps  # (b, latent)
+
+
+def kl(mu, log_var):
+    # Closed-form KL(N(mu, sigma^2) || N(0, I)) for a diagonal Gaussian (Kingma & Welling, appendix B)
+    # Summed over the latent dimensions, one value per instance
+    return 0.5 * (mu.pow(2) + log_var.exp() - log_var - 1).sum(dim=1)  # (b,)
+\end{lstlisting}
+
+Since both distributions are Gaussian and the latent dimensions are independent, the KL divergence has a closed form for latent dimension $d$ (20 by default), derived in the appendix of the original VAE paper~\cite{kingma2014}:
+\[
+\mathrm{KL}\left(\mathcal{N}(\bm{\mu},\operatorname{diag}(\bm{\sigma}^2))\,\|\,\mathcal{N}(\bm{0},\bm{I})\right)
+=\frac{1}{2}\sum_{j=1}^{d}\left(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1\right).
+\]
+The code example in the lecture on latent variable models instead estimates the KL with the sampled $\bm{z}$, as $\log q(\bm{z}\mid\bm{x})-\log p(\bm{z})$. This estimate is correct on average, but it is noisy because it depends on which $\bm{z}$ was drawn. Our \texttt{kl} only receives the means and log variances, so we use the exact closed form, which has no sampling noise.
+
+Automated tests check that \texttt{sample} gives the right mean and standard deviation over 100,000 draws, that gradients reach both $\bm{\mu}$ and $\log\bm{\sigma}^2$, that the KL is zero for the standard normal itself, and that it matches \texttt{torch.distributions.kl\_divergence}.
+
+% ==================================================
+% PART 2: THE VAE AND TRAINING
+% ==================================================
+\subsection*{Part 2: The VAE and training}
+
+\paragraph{Question 5}
+We combine the encoder and decoder in a single \texttt{VAE} module. For each input image $\bm{x}$, the encoder predicts $\bm{\mu}$ and $\log\bm{\sigma}^2$, and the helper from Question 4 produces a reparametrized sample $\bm{z}\sim q_\phi(\bm{z}\mid\bm{x})$. The decoder then returns the parameters of $p_\theta(\bm{x}\mid\bm{z})$: pixel probabilities for the Bernoulli model or a distribution over 256 intensity levels per pixel for the categorical model. The forward pass optionally returns the posterior parameters as well, so the KL term can be calculated without encoding the input twice.
+
+\begin{lstlisting}[language=Python]
+class VAE(nn.Module):
+    def __init__(self, latent=20, hidden=300, dist='bernoulli'):
+        super().__init__()
+        self.latent = latent
+        self.dist = dist
+        self.encoder = Encoder(latent, hidden)
+        self.decoder = Decoder(latent, hidden, dist)
+
+    def forward(self, x, return_stats=False):
+        mu, log_var = self.encoder(x)
+        probs = self.decoder(sample_latent(mu, log_var))
+        return (probs, mu, log_var) if return_stats else probs
+
+    def prior_kl(self, mu, log_var):
+        return kl(mu, log_var)
+
+    def sample_prior(self, n):
+        ref = next(self.parameters())
+        return torch.randn(n, self.latent, device=ref.device, dtype=ref.dtype)
+
+    def draw(self, probs):
+        if self.dist == 'bernoulli':
+            return torch.bernoulli(probs)
+        return torch.distributions.Categorical(probs=probs).sample()
+
+    def mean_image(self, probs):
+        if self.dist == 'bernoulli':
+            return probs
+        levels = torch.arange(256, device=probs.device, dtype=probs.dtype) / 255
+        return (probs * levels).sum(-1)
+
+    @torch.no_grad()
+    def sample(self, n=16, return_mean=False):
+        probs = self.decoder(self.sample_prior(n))
+        images = self.draw(probs)
+        return (images, self.mean_image(probs)) if return_mean else images
+\end{lstlisting}
+
+Here \texttt{sample\_latent} is the helper \texttt{sample} from Question 4, imported under a different name. The separate sampling method implements the generative process $\bm{z}\sim\mathcal{N}(\bm{0},\bm{I})$, followed by $\bm{x}\sim p_\theta(\bm{x}\mid\bm{z})$, without requiring an input image or gradient tracking. For visualization, \texttt{mean\_image} optionally returns the expected pixel intensities, $p$ for Bernoulli and $\sum_{k=0}^{255}(k/255)p_k$ for categorical outputs. These expected intensities are distinct from the actual randomly sampled images. The prior-specific methods can be overridden for Question 9.
+
+\paragraph{Question 6}
+We minimize the negative evidence lower bound (ELBO), which consists of a reconstruction negative log-likelihood and the KL divergence from Question 4. With one reparametrized draw $\bm{z}_i$ per image, the Monte Carlo estimate for a batch of size $B$ is
+\[
+\widehat{\mathcal{J}}=\frac{1}{B}\sum_{i=1}^{B}
+\left[-\log p_\theta(\bm{x}_i\mid\bm{z}_i)
++\mathrm{KL}\bigl(q_\phi(\bm{z}\mid\bm{x}_i)\,\|\,p(\bm{z})\bigr)\right].
+\]
+For $P=784$ pixels, the reconstruction terms for the two output distributions are
+\[
+\begin{aligned}
+\mathcal{R}_i^{\mathrm{Bern}}&=-\sum_{j=1}^{P}\left[x_{ij}\log p_{ij}+(1-x_{ij})\log(1-p_{ij})\right],\\
+\mathcal{R}_i^{\mathrm{Cat}}&=-\sum_{j=1}^{P}\log p_{ij,x_{ij}}.
+\end{aligned}
+\]
+In the Bernoulli case we binarize the normalized MNIST pixels at 0.5. In the categorical case we use the original integer gray levels as targets and divide them by 255 for the encoder input. The supplied Bernoulli helper and our categorical calculation clamp probabilities to $[\epsilon,1-\epsilon]$, where $\epsilon=10^{-5}$, to avoid taking the logarithm of zero. This is the numerical convention of the supplied helper; clamping can affect extremely small probabilities. For the categorical term, selecting the observed class with \texttt{gather} is equivalent to the supplied one-hot log-likelihood calculation but avoids allocating an additional large one-hot tensor.
+
+\begin{lstlisting}[language=Python]
+def elbo_loss(model, x, target):
+    probs, mu, log_var = model(x, return_stats=True)
+    if model.dist == 'bernoulli':
+        log_px = log_bernoulli(target, probs, reduction='sum', dim=(1, 2, 3))
+    else:
+        selected = probs.gather(-1, target.long().unsqueeze(-1)).squeeze(-1)
+        log_px = selected.clamp(EPS, 1 - EPS).log().sum(dim=(1, 2, 3))
+    reconstruction = -log_px
+    divergence = model.prior_kl(mu, log_var)
+    return (reconstruction + divergence).mean(), reconstruction, divergence
+\end{lstlisting}
+
+Both reconstruction and KL are vectors of shape $(B,)$ after summing over pixels and latent dimensions, respectively. Only after adding the two vectors do we take the batch mean. This gives each image equal weight and avoids unintentionally scaling the reconstruction relative to the KL.
+
+\begin{lstlisting}[language=Python]
+def run_epoch(model, loader, device, optimizer=None):
+    training = optimizer is not None
+    model.train(training)
+    totals = torch.zeros(3, dtype=torch.float64)
+    count = 0
+    with torch.set_grad_enabled(training):
+        for images, _ in loader:
+            x, target = prepare_images(images.to(device), model.dist)
+            if training:
+                optimizer.zero_grad(set_to_none=True)
+            loss, rec, div = elbo_loss(model, x, target)
+            if training:
+                loss.backward()
+                optimizer.step()
+            totals += torch.tensor([loss.item() * len(x), rec.detach().sum().item(),
+                                    div.detach().sum().item()], dtype=torch.float64)
+            count += len(x)
+    return dict(zip(('loss', 'reconstruction', 'kl'), (totals / count).tolist()))
+\end{lstlisting}
+
+Adam jointly updates the encoder and decoder during training. Validation uses the same objective with evaluation mode enabled and gradients disabled. Epoch losses are divided by the number of images, rather than the number of batches, to account for a potentially smaller final batch. All reported losses are in nats per image.
+
+\paragraph{Question 7}
+We trained both VAEs for 20 epochs using CUDA (PyTorch 2.11.0+cu128), with a seeded split of the MNIST training set into 55,000 training and 5,000 validation images (seed 42). Both used 20 latent dimensions, 300 hidden units and Adam with learning rate $10^{-3}$. The Bernoulli batch size was 128 and the categorical batch size was 64 to reduce memory usage. For each model, the checkpoint with the lowest validation negative ELBO was selected for reconstruction and generation.
+
+\begin{table}[H]
+    \centering
+    \small
+    \begin{tabular}{lrrrrr}
+        \toprule
+        Model & Epoch & Train loss & Val. loss & Val. NLL & Val. KL \\
+        \midrule
+        Bernoulli & 1 & 169.13 & 125.61 & 104.42 & 21.19 \\
+        Bernoulli & 20 & 86.57 & 88.19 & 57.86 & 30.33 \\
+        Categorical & 1 & 965.12 & 799.57 & 773.69 & 25.89 \\
+        Categorical & 20 & 682.51 & 690.52 & 647.87 & 42.65 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Measured CUDA training and validation losses in nats per image. The validation loss is the sum of the reconstruction NLL and KL, before rounding.}
+    \label{tab:q7_results}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \textbf{Bernoulli}\par
+    \reportfigure[width=\linewidth]{q7_bernoulli_loss_curves.pdf}{q5_q9/bernoulli_z20_seed42/loss_curves.pdf}\par
+    \medskip
+    \textbf{Categorical}\par
+    \reportfigure[width=\linewidth]{q7_categorical_loss_curves.pdf}{q5_q9/categorical_z20_seed42/loss_curves.pdf}
+    \caption{Training and validation negative ELBO, reconstruction NLL and KL divergence for the two VAEs over 20 epochs.}
+    \label{fig:q7_losses}
+\end{figure}
+
+As shown in Table~\ref{tab:q7_results} and Figure~\ref{fig:q7_losses}, the Bernoulli validation loss decreased from 125.61 to 88.19 (29.79\%), and the categorical validation loss decreased from 799.57 to 690.52 (13.64\%). Both reached their lowest observed validation loss in epoch 20. The differences between the final online-training and validation averages were 1.62 and 8.01 nats per image, respectively; the training average includes changing model parameters, whereas validation uses the end-of-epoch model. In both runs, reconstruction NLL decreased while KL increased, indicating that the posterior did not collapse completely to the prior. The losses flattened towards the end of training, although further improvement cannot be ruled out. Absolute losses and relative reductions do not establish which model is better: the observation spaces, decoder parameterizations and batch sizes differ.
+
+\begin{figure}[H]
+    \centering
+    \textbf{Bernoulli}\par
+    \reportfigure[width=.94\linewidth]{q7_bernoulli_reconstructions.pdf}{q5_q9/bernoulli_z20_seed42/reconstructions.pdf}\par
+    \medskip
+    \textbf{Categorical}\par
+    \reportfigure[width=.94\linewidth]{q7_categorical_reconstructions.pdf}{q5_q9/categorical_z20_seed42/reconstructions.pdf}
+    \caption{Reconstructions of ten held-out validation images. In each panel, the first row shows the input, the second the decoder mean, and the third a randomly sampled reconstruction. Categorical intensities are scaled to $[0,1]$.}
+    \label{fig:q7_reconstructions}
+\end{figure}
+
+The reconstructions in Figure~\ref{fig:q7_reconstructions} preserve most digit shapes, including the displayed 1, 7 and 5. Bernoulli observations are binary and sometimes have fragmented strokes, whereas categorical samples retain intermediate intensities and more graded edges.
+
+\begin{figure}[H]
+    \centering
+    \textbf{Bernoulli}\par
+    \reportfigure[width=\linewidth]{q7_bernoulli_prior_samples.pdf}{q5_q9/bernoulli_z20_seed42/prior_samples.pdf}\par
+    \medskip
+    \textbf{Categorical}\par
+    \reportfigure[width=\linewidth]{q7_categorical_prior_samples.pdf}{q5_q9/categorical_z20_seed42/prior_samples.pdf}
+    \caption{Generation from ten independent draws of the standard normal prior per model. The top row of each panel contains decoder means and the bottom row contains actual sampled images.}
+    \label{fig:q7_samples}
+\end{figure}
+
+Compared with the untrained outputs in Question 1, Figure~\ref{fig:q7_samples} shows that both VAEs learned recognizable digit-like structures. Nevertheless, some prior samples are ambiguous or incomplete; Bernoulli samples often have broken strokes, and categorical samples can also contain disconnected regions. Conditional pixel independence and uncertain pixel probabilities can contribute to these artifacts. The displayed examples demonstrate reconstruction and generation qualitatively, but are not a quantitative measure of recognition accuracy or evidence that one likelihood is superior. We report validation results only, not performance on an independent test set.
+
+% ==================================================
+% PART 3: LATENT SPACE AND PRIOR
+% ==================================================
+
+\subsection*{Part 3: Latent space and prior}
+
+
+\paragraph{Question 8}
+We trained a Bernoulli VAE with two latent dimensions using the same 55,000/5,000 MNIST split, 300 hidden units, Adam ($10^{-3}$), batch size 128, seed 42, and 20 epochs. This experiment and Question 9 ran on MPS with PyTorch 2.7.1. At the selected checkpoint, the encoder's posterior mean $\bm{\mu}_\phi(\bm{x})$ gives a deterministic two-dimensional coordinate for each validation image. Figure~\ref{fig:q8_scatter} shows all 5,000 validation instances, colored by their ground-truth MNIST labels. These labels are used only for visualization; the model is trained without class supervision. Figure~\ref{fig:q8_image_scatter} replaces scatter markers by 250 randomly chosen validation images (fixed selection seed 0).
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \reportfigure[width=\linewidth]{q8_scatter.pdf}{q5_q9/bernoulli_z2_seed42/latent_scatter.pdf}
+    \caption{Posterior means, standard normal prior (5,000 validation images).}
+    \label{fig:q8_scatter}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \reportfigure[width=\linewidth]{q8_image_scatter.pdf}{q5_q9/bernoulli_z2_seed42/latent_images.pdf}
+    \caption{250 validation images at their posterior means (standard prior).}
+    \label{fig:q8_image_scatter}
+    \end{minipage}
+\end{figure}
+
+Digits 0 and 1 occupy relatively distinct regions, whereas 4 and 9 overlap and 3 and 5 are close together. These patterns are consistent with similarities in handwriting shape, stroke orientation and topology, even though labels do not enter the objective. The 2D bottleneck compresses the image substantially, so overlapping digit classes are expected; the latent axes themselves need not correspond to identifiable features. The cloud lies broadly around the origin, consistent with KL regularization towards the standard normal, but the aggregated posterior need not exactly equal the prior. The lowest observed validation negative ELBO is 148.4723 nats/image at epoch 20.
+
+\paragraph{Question 9}
+We replace the standard normal with a fixed correlated prior
+\[
+p_\lambda(\bm{z})=\mathcal{N}(\bm{z};\bm{m},\bm{\Sigma}),\qquad
+\bm{m}=\begin{pmatrix}1\\-1\end{pmatrix},\quad
+\bm{\Sigma}=\begin{pmatrix}2&1\\1&1\end{pmatrix}.
+\]
+The approximate posterior remains diagonal, $q_\phi(\bm{z}\mid\bm{x})=\mathcal{N}(\bm{z};\bm{\mu},\bm{D})$, where $\bm{D}=\operatorname{diag}(\bm{\sigma}^2)$. The expected log-density ratio between these Gaussians gives
+\begin{align}
+D_{\mathrm{KL}}(q_\phi\|p_\lambda)
+&=\tfrac12\bigl[\operatorname{tr}(\bm{\Sigma}^{-1}\bm{D})
+  +(\bm{\mu}-\bm{m})^\top\bm{\Sigma}^{-1}(\bm{\mu}-\bm{m}) \nonumber\\
+&\hspace{1em}-d+\log\det\bm{\Sigma}-\textstyle\sum_{j=1}^d\log\sigma_j^2\bigr].
+\label{eq:q9kl}
+\end{align}
+Setting $\bm{m}=\bm{0}$ and $\bm{\Sigma}=\bm{I}$ recovers Question 4's KL. The Mahalanobis term penalizes deviations from the new mean according to the inverse covariance. The trace and log-determinant terms account for posterior uncertainty relative to the prior.
+
+The posterior is still sampled via $\bm{z}=\bm{\mu}+\bm{\sigma}\odot\bm{\epsilon}$ with $\bm{\epsilon}\sim\mathcal{N}(\bm{0},\bm{I})$. To generate from the new prior, set $\bm{z}=\bm{m}+\bm{L}\bm{\epsilon}$ where $\bm{L}\bm{L}^\top=\bm{\Sigma}$. For a batch of row vectors this is implemented as $\bm{\epsilon}\bm{L}^\top+\bm{m}$. The decoder and training loop are unchanged; only the prior KL and prior sampling need to be overridden.
+
+\begin{lstlisting}[language=Python]
+# In VAEMultivarPrior.__init__, after checking the prior parameters:
+L = torch.linalg.cholesky(covariance)
+self.register_buffer('prior_mean', m)
+self.register_buffer('prior_L', L)
+self.register_buffer('prior_Sinv', torch.cholesky_inverse(L))
+self.register_buffer('prior_logdet', 2 * L.diagonal().log().sum())
+
+def prior_kl(self, mu, log_var):
+    d = mu - self.prior_mean
+    trace = (log_var.exp() * self.prior_Sinv.diagonal()).sum(-1)
+    maha = ((d @ self.prior_Sinv) * d).sum(-1)
+    return 0.5 * (trace + maha - self.latent
+                  + self.prior_logdet - log_var.sum(-1))
+
+def sample_prior(self, n):
+    eps = super().sample_prior(n)
+    return self.prior_mean + eps @ self.prior_L.T
+\end{lstlisting}
+
+The fixed prior has covariance determinant 1, correlation $1/\sqrt{2}\approx0.707$ and eigenvalues $(3\pm\sqrt{5})/2\approx2.618,0.382$. Thus the prior is elongated along a positively sloped principal axis rather than isotropic. The diagonal posterior cannot exactly reproduce the off-diagonal covariance of this prior for an individual image; nevertheless, the aggregate of posterior means can exhibit correlation. This distinction helps explain why the prior may influence the latent arrangement without making the approximate posterior fully correlated.
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \reportfigure[width=\linewidth]{q9_scatter.pdf}{q5_q9/bernoulli_z2_gaussian_seed42/latent_scatter.pdf}
+    \caption{Posterior means, correlated prior (5,000 validation images).}
+    \label{fig:q9_scatter}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.49\linewidth}
+    \centering
+    \reportfigure[width=\linewidth]{q9_image_scatter.pdf}{q5_q9/bernoulli_z2_gaussian_seed42/latent_images.pdf}
+    \caption{250 validation images at their posterior means (correlated prior).}
+    \label{fig:q9_image_scatter}
+    \end{minipage}
+\end{figure}
+
+Figures~\ref{fig:q9_scatter} and~\ref{fig:q9_image_scatter} show that the cloud shifts towards $(1,-1)$ and is elongated along a positive diagonal, qualitatively consistent with the new prior. Some class structure persists (e.g., overlap between 4 and 9), although the arrangement changes. The individual archived plots were automatically scaled, so their geometry should be interpreted qualitatively rather than as an exact estimate of covariance.
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{lrr}
+\toprule
+Validation metric (nats/image) & Standard prior & Correlated prior \\
+\midrule
+Reconstruction NLL & 142.2297 & 143.0921 \\
+KL divergence & 6.2426 & 6.2648 \\
+Negative ELBO & \textbf{148.4723} & \textbf{149.3569} \\
+\bottomrule
+\end{tabular}
+\caption{Matched 2D Bernoulli experiments, seed 42; best validation epoch 20 for both models. Values from the committed training histories.}
+\label{tab:q9_comparison}
+\end{table}
+
+The two runs differ by 0.8846 nats/image (0.60\% relative to the standard prior). Most of the difference is in reconstruction NLL (0.8624), while the difference in KL is only 0.0222. Given the single seed and stochastic validation estimate, this small difference is descriptive and does not establish that one prior is generally superior. Moreover, changing the prior changes the probabilistic model itself, so the geometry is not expected to be identical.
+
+% ==================================================
+% APPENDIX
+% ==================================================
+
+\appendix
+\section{Implementation verification and reproducibility}
+\lstset{basicstyle=\ttfamily\footnotesize}
+Code, histories and underlying figures are available at
+\url{https://github.com/Fattastic/Deep-Learning-Assignments/tree/main/assignment4}.
+The supplied helper functions are included in \path{helpers_4a.py}.
+
+Nine tests cover the deterministic encoder/decoder shapes, sampling moments and gradients, KL divergence against PyTorch, and the compatibility of both output distributions with the supplied likelihood functions. Five further tests cover the combined VAE, likelihood equivalence, ELBO reduction, gradient flow, and training versus validation behavior. These 14 tests passed in the historical CPU verification run. The updated test suite additionally includes seven Q9 checks of the correlated Gaussian KL against \texttt{MultivariateNormal}, its identity-prior limit, prior sampling moments, gradient flow, and invalid prior parameters.
+
+From \texttt{assignment4/}, run:
+\begin{lstlisting}[language=bash]
+python -m pip install -r requirements.txt
+python -m pytest -q
+python -m experiments.q1_samples --seed 0
+python -m experiments.train_vae --dist bernoulli --latent 20 --epochs 20 --batch-size 128 --seed 42
+python -m experiments.train_vae --dist categorical --latent 20 --epochs 20 --batch-size 64 --seed 42
+python -m experiments.train_vae --dist bernoulli --latent 2 --prior standard --epochs 20 --seed 42
+python -m experiments.train_vae --dist bernoulli --latent 2 --prior gaussian --epochs 20 --seed 42
+\end{lstlisting}
+The first two training experiments were performed on CUDA and the final two on MPS. The script selects the available device or accepts \texttt{--device}. Histories, summaries and figures are stored under \path{results/q5_q9/}; Q1 figures are in \path{results/figures/}. Use \texttt{--output results/new\_runs} to avoid overwriting the archived experiments. For future 2D plots, \texttt{--latent-plot-limit 7} gives a common axis range provided it includes all data. Exact numerical reproduction across devices and software versions is not guaranteed.
+
+\begin{thebibliography}{9}
+\bibitem{kingma2014}
+D. P. Kingma and M. Welling.
+Auto-Encoding Variational Bayes. ICLR, 2014.
+\url{https://arxiv.org/abs/1312.6114}.
+\bibitem{rezende2014}
+D. J. Rezende, S. Mohamed and D. Wierstra.
+Stochastic Backpropagation and Approximate Inference in Deep Generative Models.
+ICML, 2014.
+\url{https://proceedings.mlr.press/v32/rezende14.html}.
+\end{thebibliography}
+
+\end{document}

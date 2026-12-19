@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import warnings
 from pathlib import Path
 
 import matplotlib
@@ -121,14 +122,26 @@ def encode_dataset(model, loader, device):
         mus.append(mu.cpu()); labels.append(y); imgs.append(x.cpu())
     return torch.cat(mus).numpy(), torch.cat(labels).numpy(), torch.cat(imgs)
 
-def plot_latent(model, loader, device, output, n_images=250, name='latent'):
+def plot_latent(model, loader, device, output, n_images=250, name='latent', plot_limit=None):
     mu, labels, imgs = encode_dataset(model, loader, device)
 
-    #latent space scatter
+    # A common symmetric plotting range enables a fair visual comparison.
+    # Fall back to an equal aspect ratio rather than silently clip outliers.
+    if plot_limit is not None and abs(mu).max() > plot_limit:
+        warnings.warn('Requested latent plot limit excludes points; using automatic limits.')
+        plot_limit = None
+
+    def format_axes(ax):
+        ax.set_aspect('equal', adjustable='box')
+        if plot_limit is not None:
+            ax.set(xlim=(-plot_limit, plot_limit), ylim=(-plot_limit, plot_limit))
+
+    # Latent space scatter
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
     sc = ax.scatter(mu[:, 0], mu[:, 1], c=labels, cmap='tab10', s=4, alpha=0.7)
     fig.colorbar(sc, ax=ax, ticks=range(10), label='Digit')
     ax.set(xlabel='$z_1$', ylabel='$z_2$', title='Latent space')
+    format_axes(ax)
     save_figure(fig, output / f'{name}_scatter')
 
     #images at points
@@ -142,6 +155,7 @@ def plot_latent(model, loader, device, output, n_images=250, name='latent'):
                                      bboxprops=dict(edgecolor=cmap(int(labels[i])), linewidth=1.2)))
     ax.margins(0.08)
     ax.set(xlabel='$z_1$', ylabel='$z_2$', title=f'Latent space - {n_images} images')
+    format_axes(ax)
     save_figure(fig, output / f'{name}_images')
 
 def main():
@@ -157,21 +171,23 @@ def main():
     p.add_argument('--data', type=Path, default=Path('data'))
     p.add_argument('--output', type=Path, default=Path('results/q5_q9'))
     p.add_argument('--threads', type=int, default=4)
-    p.add_argument('--prior', choices=['standard', 'gaussian'],default='standard')
+    p.add_argument('--prior', choices=['standard', 'gaussian'], default='standard')
+    p.add_argument('--latent-plot-limit', type=float, default=None,
+                   help='Common symmetric axis limit for 2D latent plots (e.g. 7)')
     a = p.parse_args()
     if min(a.epochs, a.batch_size, a.latent, a.hidden, a.threads) < 1 or a.lr <= 0:
         p.error('Positive epochs, batch size, latent size, hidden size, threads and learning rate required')
 
     if a.prior == 'gaussian' and a.latent != 2:
-        p.error('prior gaussian needs latent 2 for2D mean and covariance')
+        p.error('Gaussian prior requires latent dimension 2')
+    if a.latent_plot_limit is not None and a.latent_plot_limit <= 0:
+        p.error('Latent plot limit must be positive')
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
-    #output = a.output / f'{a.dist}_z{a.latent}_seed{a.seed}'
     tag = '' if a.prior == 'standard' else f'_{a.prior}'
     output = a.output / f'{a.dist}_z{a.latent}{tag}_seed{a.seed}'
     output.mkdir(parents=True, exist_ok=True)
     train, val = make_loaders(a.data, a.batch_size, a.seed)
-    #model = VAE(a.latent, a.hidden, a.dist).to(a.device)
     if a.prior == 'gaussian':
         model = VAEMultivarPrior(a.latent, a.hidden, a.dist).to(a.device)
     else:
@@ -198,11 +214,19 @@ def main():
     torch.manual_seed(a.seed + 1)
     plot_images(model, val, a.device, output)
     if a.latent == 2: #q8
-        plot_latent(model, val, a.device, output)
+        plot_latent(model, val, a.device, output, plot_limit=a.latent_plot_limit)
     summary = {'config': {k: str(v) if isinstance(v, Path) else v for k, v in vars(a).items()},
                'dataset': 'MNIST', 'train_size': len(train.dataset), 'validation_size': len(val.dataset),
                'best_epoch': checkpoint['epoch'], 'best': history[checkpoint['epoch'] - 1],
                'first': history[0], 'last': history[-1], 'torch_version': torch.__version__}
+    if a.prior == 'gaussian':
+        L = model.prior_L.detach().cpu()
+        summary['prior_parameters'] = {
+            'mean': model.prior_mean.detach().cpu().tolist(),
+            'covariance': (L @ L.T).tolist()
+        }
+    else:
+        summary['prior_parameters'] = {'mean': [0.0] * a.latent, 'covariance': 'identity'}
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     print(f'Results saved in {output}', flush=True)
 

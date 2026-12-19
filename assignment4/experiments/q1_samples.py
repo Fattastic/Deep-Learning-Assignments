@@ -31,6 +31,12 @@ def main():
             mean = (probs * torch.arange(256)).sum(dim=-1) / 255
             x = x / 255
 
+        print(f'{dist}: probability range [{probs.min().item():.6f}, '
+              f'{probs.max().item():.6f}], mean {probs.mean().item():.6f}')
+        if dist == 'categorical':
+            print(f'Expected gray-level range [{(mean.min()*255).item():.3f}, '
+                  f'{(mean.max()*255).item():.3f}]')
+
         fig, axes = plt.subplots(2, a.n, figsize=(a.n * 1.2, 2.6))
         for i in range(a.n):
             for row, images in enumerate([mean, x]):

@@ -89,8 +89,9 @@ ELBO is the sum of validation NLL and KL, before rounding.}
 The Bernoulli validation negative ELBO decreased from 125.61 to 88.19
 (29.79\%); the categorical validation negative ELBO decreased from
 799.57 to 690.52 (13.64\%). Both reached their lowest observed validation
-loss at epoch 20. Final training--validation gaps were 1.62 and
-8.01 nats per image, respectively. In both runs, the reconstruction
+loss at epoch 20. Final online-training versus validation differences were 1.62 and
+8.01 nats per image, respectively; the training average includes changing
+parameters, unlike validation at the end of each epoch. In both runs, the reconstruction
 NLL decreased while KL increased, showing that the approximate
 posterior did not collapse completely to the prior. The losses
 flattened towards the end of training, although further improvement
@@ -115,9 +116,9 @@ performance is claimed.
 
 \begin{figure}[htbp]\centering
 \textbf{Bernoulli}\\
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/loss_curves.pdf}\\
+\includegraphics[width=\linewidth]{results/q5_q9/bernoulli_z20_seed42/loss_curves.pdf}\\
 \textbf{Categorical}\\
-\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/loss_curves.pdf}
+\includegraphics[width=\linewidth]{results/q5_q9/categorical_z20_seed42/loss_curves.pdf}
 \caption{Training and validation negative ELBO, reconstruction NLL and
 KL divergence for the two CUDA experiments.}
 \label{fig:q7-loss}
@@ -125,9 +126,9 @@ KL divergence for the two CUDA experiments.}
 
 \begin{figure}[htbp]\centering
 \textbf{Bernoulli}\\
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/reconstructions.pdf}\\
+\includegraphics[width=\linewidth]{results/q5_q9/bernoulli_z20_seed42/reconstructions.pdf}\\
 \textbf{Categorical}\\
-\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/reconstructions.pdf}
+\includegraphics[width=\linewidth]{results/q5_q9/categorical_z20_seed42/reconstructions.pdf}
 \caption{Held-out inputs, decoder means and randomly sampled
 reconstructions for the same ten validation images.}
 \label{fig:q7-reconstruction}
@@ -135,9 +136,9 @@ reconstructions for the same ten validation images.}
 
 \begin{figure}[htbp]\centering
 \textbf{Bernoulli}\\
-\includegraphics[width=\linewidth]{results/q5_q7/bernoulli_z20_seed42/prior_samples.pdf}\\
+\includegraphics[width=\linewidth]{results/q5_q9/bernoulli_z20_seed42/prior_samples.pdf}\\
 \textbf{Categorical}\\
-\includegraphics[width=\linewidth]{results/q5_q7/categorical_z20_seed42/prior_samples.pdf}
+\includegraphics[width=\linewidth]{results/q5_q9/categorical_z20_seed42/prior_samples.pdf}
 \caption{Decoder means and randomly sampled images from independently
 drawn standard normal prior latents.}
 \label{fig:q7-generation}

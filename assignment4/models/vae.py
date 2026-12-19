@@ -45,11 +45,20 @@ class VAE(nn.Module):
         images = self.draw(probs)
         return (images, self.mean_image(probs)) if return_mean else images
 
+
 class VAEMultivarPrior(VAE):
+    """Diagonal variational posterior with a fixed, correlated Gaussian prior."""
     def __init__(self, latent=2, hidden=300, dist='bernoulli', mean=(1., -1.), cov=((2.0, 1.0), (1.0, 1.0))):
         super().__init__(latent, hidden, dist)
-        m = torch.tensor(mean)
-        L = torch.linalg.cholesky(torch.tensor(cov))
+        m = torch.as_tensor(mean, dtype=torch.get_default_dtype())
+        covariance = torch.as_tensor(cov, dtype=m.dtype)
+        if m.shape != (latent,) or covariance.shape != (latent, latent):
+            raise ValueError('Prior mean and covariance must match latent dimension')
+        if not torch.isfinite(m).all() or not torch.isfinite(covariance).all():
+            raise ValueError('Prior parameters must be finite')
+        if not torch.allclose(covariance, covariance.T):
+            raise ValueError('Prior covariance must be symmetric')
+        L = torch.linalg.cholesky(covariance)
         self.register_buffer('prior_mean', m)
         self.register_buffer('prior_L', L)
         self.register_buffer('prior_Sinv', torch.cholesky_inverse(L))

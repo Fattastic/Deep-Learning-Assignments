@@ -44,5 +44,22 @@
     "val_reconstruction": 143.09212475585937,
     "val_kl": 6.26477165145874
   },
-  "torch_version": "2.7.1"
+  "torch_version": "2.7.1",
+  "prior_parameters": {
+    "mean": [
+      1.0,
+      -1.0
+    ],
+    "covariance": [
+      [
+        2.0,
+        1.0
+      ],
+      [
+        1.0,
+        1.0
+      ]
+    ],
+    "provenance": "Added from the original training implementation at commit 2f45c55614b6d98065ffdb28cab90739aa28202c; recorded losses are unchanged."
+  }
 }

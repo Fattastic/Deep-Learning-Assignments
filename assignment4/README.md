@@ -1,34 +1,75 @@
-# Assignment 4A — Variational Auto-Encoders
+# Assignment 4A — Variational Auto-Encoders (Group 56)
 
 ## Setup
-From this directory, install PyTorch for your hardware (https://pytorch.org/get-started/locally/), then run `python -m pip install -r requirements.txt`.
-`helpers_4a.py` is the lecturer's helper gist (original: https://gist.github.com/pbloem/4cf75f8947406ff288524835f9092421). Do not commit downloaded data.
+
+From `assignment4/`, install PyTorch and torchvision for your hardware
+([installation guide](https://pytorch.org/get-started/locally/)), then install
+the remaining requirements with `python -m pip install -r requirements.txt`.
+The supplied lecturer helper functions are in `helpers_4a.py`
+([original gist](https://gist.github.com/pbloem/4cf75f8947406ff288524835f9092421)).
+The MNIST dataset is downloaded automatically; do not commit data or checkpoints.
 
 ## Architecture and ownership
 
 | Component | Questions | Responsibility |
 |---|---|---|
-| models/networks.py (Encoder, Decoder), models/latent.py (sample, kl), experiments/q1_samples.py | 1–4 | Isabela |
-| VAE module, ELBO training loop, training runs | 5–7 | Ahmed |
-| 2D latent space, multivariate Gaussian prior | 8–9 | Eryn |
+| `models/networks.py`, `models/latent.py`, `experiments/q1_samples.py` | 1–4 | Isabela |
+| `models/vae.py` (VAE), `experiments/train_vae.py` (ELBO/training) | 5–7 | Ahmed |
+| 2D latent plots and `VAEMultivarPrior` | 8–9 | Eryn |
 
-Shared interfaces: images are (B, 1, 28, 28) and the encoder expects floats in [0, 1]. The encoder returns `mu, log_var`, each (B, latent); `sample` returns z (B, latent) and `kl` one KL to N(0, I) per instance (B,). The Bernoulli decoder returns pixel probabilities (B, 1, 28, 28) and the categorical decoder probabilities over the 256 gray values (B, 1, 28, 28, 256), matching `log_bernoulli` and `log_categorical` in `helpers_4a.py`. Use one hidden layer of 300 units and latent size 20 (latent size 2 for Q8).
+The encoder accepts normalized images of shape (B, 1, 28, 28) and returns
+posterior means and log variances of shape (B, latent). The Bernoulli decoder
+returns (B, 1, 28, 28); the categorical decoder returns (B, 1, 28, 28, 256).
+Both reconstruction NLL and KL retain the batch dimension until the final mean.
 
-## Running
-From assignment4: `python -m pytest` for the tests, `python -m experiments.q1_samples` for the Q1 figures, and `python -m experiments.speed_test` to time one training batch on your device (picks CUDA, then MPS, then CPU).
+## Reproduction
 
-## Q5–7: VAE training (Ahmed)
+Run all commands from `assignment4/`. The default device is CUDA, MPS or CPU
+in that order; override with `--device cpu`, `--device cuda` or `--device mps`.
 
-Run from `assignment4`:
 ```bash
-python -m pytest
-python -m experiments.train_vae --dist bernoulli --epochs 20 --seed 42
-# Optional grayscale likelihood (more compute/memory):
-python -m experiments.train_vae --dist categorical --epochs 20 --batch-size 64 --seed 42
-# Reuse for Q8:
-python -m experiments.train_vae --latent 2 --epochs 20 --seed 42
+python -m pytest -q
+python -m experiments.q1_samples --seed 0
+python -m experiments.train_vae --dist bernoulli --latent 20 --epochs 20 --batch-size 128 --seed 42
+python -m experiments.train_vae --dist categorical --latent 20 --epochs 20 --batch-size 64 --seed 42
+python -m experiments.train_vae --dist bernoulli --latent 2 --prior standard --epochs 20 --batch-size 128 --seed 42
+python -m experiments.train_vae --dist bernoulli --latent 2 --prior gaussian --epochs 20 --batch-size 128 --seed 42
 ```
 
-The script uses a deterministic 55,000/5,000 MNIST training/validation split, Adam, 300 hidden units and latent dimension 20 by default. It records per-image negative ELBO, reconstruction NLL and KL, saves the best validation checkpoint, and produces loss curves, held-out reconstructions and prior samples as PNG/PDF. Files are in `results/q5_q7/<dist>_z<latent>_seed<seed>/` (history.csv, summary.json, best.pt and figures). Do not commit downloaded data or model checkpoints; figures and numerical results may be committed. The report fragment is `report/q5_q7.tex` (requires amsmath, listings, graphicx); includes both measured CUDA experiments, all six figures and discussion. The Q9 implementation can subclass VAE and override `prior_kl` and `sample_prior` without changing the training loop.
+All training runs use a seeded 55,000/5,000 MNIST training/validation split,
+300 hidden units, Adam with learning rate 0.001, and best validation checkpoint
+selection. Q8 and Q9 plot the posterior means of all validation images with
+ground-truth labels; the image plot uses a fixed random subset of 250 images.
+Q9 uses prior mean (1, -1) and covariance [[2, 1], [1, 1]]; the encoder
+posterior remains diagonal. Add `--latent-plot-limit 7` to both 2D commands
+to produce equal-scale, common-axis plots for future comparisons. The
+committed report figures are the original experiment outputs (auto-scaled).
 
-Status: Q5–7 implemented. The earlier CPU workflow passed 14 tests; the committed results now come from the two local CUDA runs (PyTorch 2.11.0+cu128, seed 42, 20 epochs each). Best validation negative ELBO at epoch 20: Bernoulli 88.1907, categorical 690.5215 nats/image (different observation spaces, not directly comparable). Both histories, summaries and all six PNG/PDF figure pairs are committed. CPU verification provenance: https://github.com/Fattastic/Deep-Learning-Assignments/actions/runs/49191428027
+The script writes `history.csv`, `summary.json`, `best.pt` and PDF/PNG figures
+under `results/q5_q9/<dist>_z<latent>[_gaussian]_seed<seed>/`.
+Use `--output results/new_runs` if you want to keep the archived results intact.
+Q1 outputs are in `results/figures/`. New summaries include prior parameters.
+
+## Recorded results
+
+All four runs used seed 42 and achieved their lowest validation loss at
+epoch 20; losses are negative ELBO in nats/image.
+
+| Run | Validation NLL | Validation KL | Validation loss | Environment |
+|---|---:|---:|---:|---|
+| Q7 Bernoulli, z=20 | 57.8593 | 30.3314 | 88.1907 | CUDA, PyTorch 2.11.0+cu128 |
+| Q7 Categorical, z=20 | 647.8719 | 42.6496 | 690.5215 | CUDA, PyTorch 2.11.0+cu128 |
+| Q8 Bernoulli, z=2 standard | 142.2297 | 6.2426 | 148.4723 | MPS, PyTorch 2.7.1 |
+| Q9 Bernoulli, z=2 Gaussian | 143.0921 | 6.2648 | 149.3569 | MPS, PyTorch 2.7.1 |
+
+The first two models have different observation spaces and their absolute
+losses are not directly comparable. The Q8/Q9 results are from one seed,
+so the small difference does not establish a general advantage of either prior.
+The original histories and figures are preserved. Reproduction can vary
+across devices and PyTorch versions.
+
+The historical CPU verification passed 14 tests
+([run](https://github.com/Fattastic/Deep-Learning-Assignments/actions/runs/49191428027)).
+The current suite additionally includes seven Q9 checks (KL against PyTorch,
+identity-prior limit, sampling moments, gradient flow and invalid inputs).
+Use `python -m pytest -q` for current verification.
