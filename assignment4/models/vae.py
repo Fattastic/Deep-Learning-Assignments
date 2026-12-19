@@ -46,7 +46,7 @@ class VAE(nn.Module):
         return (images, self.mean_image(probs)) if return_mean else images
 
 class VAEMultivarPrior(VAE):
-    def __init__(self, latent=2, hidden=300, dist='bernoulli', mean=(1., -1.), cov=((1., .7), (.7, 1.))):
+    def __init__(self, latent=2, hidden=300, dist='bernoulli', mean=(1., -1.), cov=((2.0, 1.0), (1.0, 1.0))):
         super().__init__(latent, hidden, dist)
         m = torch.tensor(mean)
         L = torch.linalg.cholesky(torch.tensor(cov))

@@ -19,30 +19,30 @@
   "best_epoch": 20,
   "best": {
     "epoch": 20,
-    "train_loss": 148.82703910023082,
-    "train_reconstruction": 142.4460860262784,
-    "train_kl": 6.380952956321023,
-    "val_loss": 150.86893735351563,
-    "val_reconstruction": 144.53554768066405,
-    "val_kl": 6.33339070892334
+    "train_loss": 147.26613746226917,
+    "train_reconstruction": 141.04953078835229,
+    "train_kl": 6.216607500665838,
+    "val_loss": 149.35689448242186,
+    "val_reconstruction": 143.09212475585937,
+    "val_kl": 6.26477165145874
   },
   "first": {
     "epoch": 1,
-    "train_loss": 193.9575935036399,
-    "train_reconstruction": 188.343227734375,
-    "train_kl": 5.614365536082874,
-    "val_loss": 172.83252260742188,
-    "val_reconstruction": 167.67582622070313,
-    "val_kl": 5.15669683380127
+    "train_loss": 195.01774410289417,
+    "train_reconstruction": 189.2864442471591,
+    "train_kl": 5.731299526145241,
+    "val_loss": 176.19803173828126,
+    "val_reconstruction": 171.08412602539062,
+    "val_kl": 5.113904263305664
   },
   "last": {
     "epoch": 20,
-    "train_loss": 148.82703910023082,
-    "train_reconstruction": 142.4460860262784,
-    "train_kl": 6.380952956321023,
-    "val_loss": 150.86893735351563,
-    "val_reconstruction": 144.53554768066405,
-    "val_kl": 6.33339070892334
+    "train_loss": 147.26613746226917,
+    "train_reconstruction": 141.04953078835229,
+    "train_kl": 6.216607500665838,
+    "val_loss": 149.35689448242186,
+    "val_reconstruction": 143.09212475585937,
+    "val_kl": 6.26477165145874
   },
   "torch_version": "2.7.1"
 }
