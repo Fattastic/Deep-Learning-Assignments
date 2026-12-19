@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader, random_split
 from torchvision.datasets import MNIST
 from torchvision.transforms import ToTensor
 from helpers_4a import EPS, log_bernoulli
-from models.vae import VAE
+from models.vae import VAE, VAEMultivarPrior
 from experiments.devices import default_device
 
 
@@ -121,14 +121,14 @@ def encode_dataset(model, loader, device):
         mus.append(mu.cpu()); labels.append(y); imgs.append(x.cpu())
     return torch.cat(mus).numpy(), torch.cat(labels).numpy(), torch.cat(imgs)
 
-def plot_latent(model, loader, device, output, n_images=300, name='latent'):
+def plot_latent(model, loader, device, output, n_images=250, name='latent'):
     mu, labels, imgs = encode_dataset(model, loader, device)
 
     #latent space scatter
     fig, ax = plt.subplots(figsize=(6.5, 5.5))
     sc = ax.scatter(mu[:, 0], mu[:, 1], c=labels, cmap='tab10', s=4, alpha=0.7)
     fig.colorbar(sc, ax=ax, ticks=range(10), label='Digit')
-    ax.set(xlabel='$z_1$', ylabel='$z_2$', title='Latent space (posterior means)')
+    ax.set(xlabel='$z_1$', ylabel='$z_2$', title='Latent space')
     save_figure(fig, output / f'{name}_scatter')
 
     #images at points
@@ -141,7 +141,7 @@ def plot_latent(model, loader, device, output, n_images=300, name='latent'):
         ax.add_artist(AnnotationBbox(box, (mu[i, 0], mu[i, 1]), frameon=True, pad=0.1,
                                      bboxprops=dict(edgecolor=cmap(int(labels[i])), linewidth=1.2)))
     ax.margins(0.08)
-    ax.set(xlabel='$z_1$', ylabel='$z_2$', title=f'Latent space with {n_images} images')
+    ax.set(xlabel='$z_1$', ylabel='$z_2$', title=f'Latent space - {n_images} images')
     save_figure(fig, output / f'{name}_images')
 
 def main():
@@ -157,15 +157,25 @@ def main():
     p.add_argument('--data', type=Path, default=Path('data'))
     p.add_argument('--output', type=Path, default=Path('results/q5_q9'))
     p.add_argument('--threads', type=int, default=4)
+    p.add_argument('--prior', choices=['standard', 'gaussian'],default='standard')
     a = p.parse_args()
     if min(a.epochs, a.batch_size, a.latent, a.hidden, a.threads) < 1 or a.lr <= 0:
         p.error('Positive epochs, batch size, latent size, hidden size, threads and learning rate required')
+
+    if a.prior == 'gaussian' and a.latent != 2:
+        p.error('prior gaussian needs latent 2 for2D mean and covariance')
     torch.set_num_threads(a.threads)
     torch.manual_seed(a.seed)
-    output = a.output / f'{a.dist}_z{a.latent}_seed{a.seed}'
+    #output = a.output / f'{a.dist}_z{a.latent}_seed{a.seed}'
+    tag = '' if a.prior == 'standard' else f'_{a.prior}'
+    output = a.output / f'{a.dist}_z{a.latent}{tag}_seed{a.seed}'
     output.mkdir(parents=True, exist_ok=True)
     train, val = make_loaders(a.data, a.batch_size, a.seed)
-    model = VAE(a.latent, a.hidden, a.dist).to(a.device)
+    #model = VAE(a.latent, a.hidden, a.dist).to(a.device)
+    if a.prior == 'gaussian':
+        model = VAEMultivarPrior(a.latent, a.hidden, a.dist).to(a.device)
+    else:
+        model = VAE(a.latent, a.hidden, a.dist).to(a.device)
     opt = torch.optim.Adam(model.parameters(), lr=a.lr)
     history, best = [], float('inf')
     for epoch in range(1, a.epochs + 1):

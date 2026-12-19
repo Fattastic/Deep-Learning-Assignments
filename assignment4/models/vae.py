@@ -44,3 +44,23 @@ class VAE(nn.Module):
         probs = self.decoder(self.sample_prior(n))
         images = self.draw(probs)
         return (images, self.mean_image(probs)) if return_mean else images
+
+class VAEMultivarPrior(VAE):
+    def __init__(self, latent=2, hidden=300, dist='bernoulli', mean=(1., -1.), cov=((1., .7), (.7, 1.))):
+        super().__init__(latent, hidden, dist)
+        m = torch.tensor(mean)
+        L = torch.linalg.cholesky(torch.tensor(cov))
+        self.register_buffer('prior_mean', m)
+        self.register_buffer('prior_L', L)
+        self.register_buffer('prior_Sinv', torch.cholesky_inverse(L))
+        self.register_buffer('prior_logdet', 2 * L.diagonal().log().sum())
+
+    def prior_kl(self, mu, log_var):
+        d = mu - self.prior_mean
+        trace = (log_var.exp() * self.prior_Sinv.diagonal()).sum(-1)
+        maha = ((d @ self.prior_Sinv) * d).sum(-1)
+        return 0.5 * (trace + maha - self.latent + self.prior_logdet - log_var.sum(-1))
+
+    def sample_prior(self, n):
+        eps = super().sample_prior(n)
+        return self.prior_mean + eps @ self.prior_L.T
